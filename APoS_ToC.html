@@ -1,0 +1,1933 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>北回歸線太陽視運動模擬</title>
+  <meta name="description" content="互動式天文教學模擬網頁：同步呈現地球自轉、太陽公轉視角與北回歸線地面不同日期之天球太陽軌跡。" />
+  <meta property="og:title" content="北回歸線太陽視運動模擬" />
+  <meta property="og:description" content="互動式天文教學模擬網頁：同步呈現地球自轉、太陽公轉視角與北回歸線地面不同日期之天球太陽軌跡。" />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg-canvas: #eef3f8;
+      --bg-panel: #ffffff;
+      --bg-panel-subtle: #f8fafc;
+      --border-hairline: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent-orange: #ea580c;
+      --accent-orange-bright: #f97316;
+      --accent-blue: #0284c7;
+      --font-sans: "Plus Jakarta Sans", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-height: 640px;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    /* Top Control Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 19.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .brand-meta {
+      font-size: 14.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .playback-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .time-readout {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      padding-right: 6px;
+      white-space: nowrap;
+    }
+
+    .time-scrubber {
+      width: 132px;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 600;
+      border-radius: 7px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-panel-subtle);
+      color: var(--text-primary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .btn:hover {
+      background: #e2e8f0;
+      border-color: var(--border-strong);
+    }
+
+    .btn:focus-visible,
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+
+    .btn-primary:hover {
+      background: #1e293b;
+      border-color: #1e293b;
+    }
+
+    .speed-group {
+      display: inline-flex;
+      border: 1px solid var(--border-hairline);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--bg-panel-subtle);
+    }
+
+    .speed-btn {
+      height: 32px;
+      padding: 0 10px;
+      border: none;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .speed-btn:hover {
+      color: var(--text-primary);
+      background: #e2e8f0;
+    }
+
+    .speed-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+    }
+
+    /* Main 3-Region Workspace Grid */
+    .workspace-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 40% 1fr;
+      grid-template-rows: 1fr 1fr;
+      grid-template-areas:
+        "regionA regionC"
+        "regionB regionC";
+      gap: 12px;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      overflow: hidden;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .panel-a { grid-area: regionA; }
+    .panel-b { grid-area: regionB; }
+    .panel-c { grid-area: regionC; }
+
+    .panel-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-bottom: 1px solid #e2e8f0;
+      background: var(--bg-panel-subtle);
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .panel-subtitle {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Region C Top Declination Slider Control */
+    .declination-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 18px;
+      border-bottom: 1px solid #e2e8f0;
+      background: var(--bg-panel);
+      flex-shrink: 0;
+    }
+
+    .declination-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .declination-label-group {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .declination-label {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .declination-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--accent-orange);
+    }
+
+    .preset-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+    }
+
+    .preset-btn {
+      padding: 5px 11px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .preset-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .preset-btn.active {
+      background: #ffffff;
+      color: var(--accent-orange);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .slider-track-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider-bound {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .declination-slider {
+      flex: 1;
+      height: 6px;
+      accent-color: var(--accent-orange-bright);
+      cursor: pointer;
+    }
+
+    /* Canvas Stages */
+    .canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #f3f7fb;
+    }
+
+    .canvas-wrap-c {
+      background: #f6f9fc;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Region C Bottom Telemetry Readout Strip */
+    .telemetry-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 18px;
+      border-top: 1px solid #e2e8f0;
+      background: var(--bg-panel-subtle);
+      font-size: 14px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .telemetry-metrics {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .sep {
+      color: #cbd5e1;
+      user-select: none;
+    }
+
+    .drag-hint {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 960px) {
+      .app-shell {
+        height: auto;
+        min-height: 100vh;
+      }
+      .top-bar {
+        flex-wrap: wrap;
+      }
+      .workspace-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: 340px 340px 540px;
+        grid-template-areas:
+          "regionA"
+          "regionB"
+          "regionC";
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Synced Playback Bar -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <h1 class="brand-title">北回歸線太陽視運動模擬</h1>
+        <span class="brand-meta">觀察者在北回歸線（23.5° N ）</span>
+      </div>
+      <div class="playback-bar">
+        <span id="solarTimeReadout" class="time-readout" aria-live="polite">太陽時 12:00</span>
+        <input
+          id="timeScrubber"
+          class="time-scrubber"
+          type="range"
+          min="0"
+          max="24"
+          step="0.05"
+          value="12"
+          aria-label="調整當地太陽時間"
+        />
+        <button id="noonBtn" class="btn" type="button" title="跳至太陽通過子午線（正午 12:00）">正午 12:00</button>
+        <div class="speed-group" role="group" aria-label="播放速度">
+          <button class="speed-btn" data-speed="0.5" type="button">0.5×</button>
+          <button class="speed-btn active" data-speed="1" type="button">1×</button>
+          <button class="speed-btn" data-speed="2" type="button">2×</button>
+        </div>
+        <button id="playPauseBtn" class="btn btn-primary" type="button">暫停</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Region Workspace -->
+    <main class="workspace-grid">
+      <!-- Region A: Top-Left -->
+      <section class="panel panel-a" aria-label="區域 A：地球自轉模型">
+        <div class="panel-header">
+          <h2 class="panel-title">區域 A｜地球逆時針自轉</h2>
+          <span class="panel-subtitle">人隨著地球自轉</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="canvasA"></canvas>
+        </div>
+      </section>
+
+      <!-- Region B: Bottom-Left -->
+      <section class="panel panel-b" aria-label="區域 B：太陽順時針繞轉模型">
+        <div class="panel-header">
+          <h2 class="panel-title">區域 B｜地面靜止視角</h2>
+          <span class="panel-subtitle">地球與人不動看見的太陽轉動</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="canvasB"></canvas>
+        </div>
+      </section>
+
+      <!-- Region C: Right Main Area -->
+      <section class="panel panel-c" aria-label="區域 C：北回歸線天球太陽軌跡">
+        <div class="panel-header">
+          <h2 class="panel-title">區域 C｜北回歸線的人所看見的太陽軌跡</h2>
+          <span class="panel-subtitle">黃色虛線：冬至、春秋分、夏至太陽軌跡。橘色實線：當日太陽軌跡</span>
+        </div>
+
+        <!-- Declination Control Bar -->
+        <div class="declination-bar">
+          <div class="declination-top">
+            <div class="declination-label-group">
+              <label class="declination-label" for="declinationSlider">太陽直射緯度</label>
+              <span id="declinationReadout" class="declination-value">0.0°</span>
+            </div>
+            <div class="preset-group" role="group" aria-label="節氣預設">
+              <button class="preset-btn" data-dec="-23.5" type="button">冬至 23.5°S</button>
+              <button class="preset-btn active" data-dec="0" type="button">春秋分 0°</button>
+              <button class="preset-btn" data-dec="23.5" type="button">夏至 23.5°N</button>
+            </div>
+          </div>
+          <div class="slider-track-wrap">
+            <span class="slider-bound">23.5°S 南回歸線</span>
+            <input
+              id="declinationSlider"
+              class="declination-slider"
+              type="range"
+              min="-23.5"
+              max="23.5"
+              step="0.1"
+              value="0"
+              aria-label="太陽直射緯度拉桿"
+            />
+            <span class="slider-bound">23.5°N 北回歸線</span>
+          </div>
+        </div>
+
+        <div class="canvas-wrap canvas-wrap-c">
+          <canvas id="canvasC"></canvas>
+        </div>
+
+        <div class="telemetry-strip">
+          <div class="telemetry-metrics">
+            <span>當前太陽仰角 <span id="altReadout" class="metric-val">66.5°</span></span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>正午最大仰角 <span id="maxAltReadout" class="metric-val">66.5°</span></span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>晝長 <span id="dayLengthReadout" class="metric-val">12h 00m</span></span>
+          </div>
+          <span class="drag-hint">提示：可直接拖曳區域A的太陽或區域C的當日軌跡</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const DEG = Math.PI / 180;
+      const RAD = 180 / Math.PI;
+      const OBS_LAT_DEG = 23.5;
+      const OBS_LAT = OBS_LAT_DEG * DEG;
+      const PERIOD_SECONDS = 12; // 1 full day rotation period at 1x speed
+
+      // Shared Simulation State
+      const state = {
+        declinationDeg: 0,       // Default: 0 deg (Equator / Equinox)
+        hourAngle: 0,            // 0 = 12:00 Noon, +PI/2 = 18:00, PI = 00:00, 3PI/2 = 06:00
+        playing: true,
+        speed: 1,
+        draggingTrack: false,
+        hoveringTrack: false,
+        draggingSunA: false,
+        hoveringSunA: false,
+        dragStartY: 0,
+        dragStartX: 0,
+        dragStartSinDec: 0,
+        dragSunOffsetY: 0,
+      };
+
+      // DOM Elements
+      const canvasA = document.getElementById('canvasA');
+      const canvasB = document.getElementById('canvasB');
+      const canvasC = document.getElementById('canvasC');
+      const ctxA = canvasA.getContext('2d');
+      const ctxB = canvasB.getContext('2d');
+      const ctxC = canvasC.getContext('2d');
+
+      const declinationSlider = document.getElementById('declinationSlider');
+      const declinationReadout = document.getElementById('declinationReadout');
+      const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const noonBtn = document.getElementById('noonBtn');
+      const speedButtons = Array.from(document.querySelectorAll('.speed-btn'));
+      const timeScrubber = document.getElementById('timeScrubber');
+      const solarTimeReadout = document.getElementById('solarTimeReadout');
+      const altReadout = document.getElementById('altReadout');
+      const maxAltReadout = document.getElementById('maxAltReadout');
+      const dayLengthReadout = document.getElementById('dayLengthReadout');
+
+      // High-DPI canvas sizing store
+      const sizes = new Map();
+      function setupResizeObserver(canvas) {
+        const update = () => {
+          const rect = canvas.parentElement.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+          sizes.set(canvas, { w, h, dpr });
+        };
+        update();
+        if (typeof ResizeObserver !== 'undefined') {
+          new ResizeObserver(update).observe(canvas.parentElement);
+        } else {
+          window.addEventListener('resize', update);
+        }
+      }
+
+      setupResizeObserver(canvasA);
+      setupResizeObserver(canvasB);
+      setupResizeObserver(canvasC);
+
+      // Simplified regional continent polygons (lat, lon in degrees) centered so lon=0 passes through East Asia / Taiwan (23.5°N)
+      const CONTINENTS = [
+        // East Asia & Siberia
+        [
+          [21, -18], [23.5, -2], [30, 0], [38, 0], [42, 11], [54, 22],
+          [66, 36], [70, -15], [64, -48], [48, -50], [34, -36], [22, -26], [21, -18]
+        ],
+        // South & Southeast Asia
+        [
+          [24, -48], [30, -32], [22, -20], [10, -15], [16, -24], [8, -42], [20, -50], [24, -48]
+        ],
+        // Taiwan island around (23.5°N, 0°)
+        [[25.2, -0.4], [24.2, 0.9], [22.0, 0.2], [23.0, -1.0], [25.2, -0.4]],
+        // Japan arc
+        [[31, 10], [36, 18], [43, 22], [44, 19], [35, 14], [31, 10]],
+        // Australia
+        [[-12, 10], [-18, 28], [-32, 30], [-36, 15], [-33, -4], [-22, -7], [-12, 10]],
+        // Europe
+        [
+          [37, -129], [44, -130], [56, -124], [64, -104], [62, -82], [48, -78], [38, -86], [37, -129]
+        ],
+        // Africa
+        [
+          [35, -126], [32, -92], [12, -72], [-8, -80], [-34, -100], [-16, -109],
+          [4, -112], [15, -137], [30, -132], [35, -126]
+        ],
+        // North America (continuous lon > 0)
+        [
+          [66, 75], [70, 125], [56, 164], [38, 162], [22, 142], [14, 156],
+          [26, 134], [36, 116], [52, 102], [66, 75]
+        ],
+        // South America (continuous lon around 160..205)
+        [
+          [11, 165], [5, 188], [-9, 204], [-26, 192], [-53, 173], [-36, 168], [-8, 160], [11, 165]
+        ]
+      ];
+
+      // Offscreen shading buffer for realistic 3D sunlight/terminator on Earth
+      const shadeCanvas = document.createElement('canvas');
+      shadeCanvas.width = 120;
+      shadeCanvas.height = 120;
+      const shadeCtx = shadeCanvas.getContext('2d');
+      const shadeImg = shadeCtx.createImageData(120, 120);
+
+      function renderEarthShadingMask(sunDir) {
+        const size = 120;
+        const half = size / 2;
+        const data = shadeImg.data;
+        const sx = sunDir.x, sy = sunDir.y, sz = sunDir.z;
+        for (let py = 0; py < size; py++) {
+          const ny = -(py - half + 0.5) / half; // +Y is North (up)
+          for (let px = 0; px < size; px++) {
+            const nx = (px - half + 0.5) / half;
+            const r2 = nx * nx + ny * ny;
+            const idx = (py * size + px) * 4;
+            if (r2 > 1) {
+              data[idx] = 0;
+              data[idx + 1] = 0;
+              data[idx + 2] = 0;
+              data[idx + 3] = 0;
+              continue;
+            }
+            const nz = Math.sqrt(Math.max(0, 1 - r2));
+            const dot = nx * sx + ny * sy + nz * sz;
+            // Smooth terminator transition + ambient night-side tint
+            if (dot >= 0) {
+              // Sunlit side: subtle warm highlight near subsolar point
+              const glow = Math.pow(dot, 2) * 34;
+              data[idx] = 255;
+              data[idx + 1] = 248;
+              data[idx + 2] = 210;
+              data[idx + 3] = Math.round(glow);
+            } else {
+              // Night side: deep navy shadow
+              const darkness = Math.min(1, -dot * 4.2);
+              const alpha = 30 + darkness * 135;
+              data[idx] = 8;
+              data[idx + 1] = 18;
+              data[idx + 2] = 42;
+              data[idx + 3] = Math.round(alpha);
+            }
+          }
+        }
+        shadeCtx.putImageData(shadeImg, 0, 0);
+      }
+
+      // Helper: Draw a glowing Sun
+      function drawSun(ctx, x, y, radius, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Outer corona glow
+        const grad = ctx.createRadialGradient(x, y, radius * 0.25, x, y, radius * 2.5);
+        grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+        grad.addColorStop(0.38, 'rgba(251, 146, 60, 0.55)');
+        grad.addColorStop(0.7, 'rgba(249, 115, 22, 0.16)');
+        grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp solar disk
+        const core = ctx.createRadialGradient(x - radius * 0.2, y - radius * 0.2, radius * 0.1, x, y, radius);
+        core.addColorStop(0, '#fef9c3');
+        core.addColorStop(0.55, '#facc15');
+        core.addColorStop(1, '#ea580c');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(194, 65, 12, 0.7)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Helper: Draw the observer stick figure standing radially outward at (px, py) with outward unit normal (nx, ny)
+      function drawObserverFigure(ctx, px, py, nx, ny, scale = 1, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(px, py);
+        const angle = Math.atan2(ny, nx) + Math.PI / 2; // local -Y points along (nx, ny)
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.fillStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // White halo for legibility over dark night ocean or continents
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, 0); ctx.lineTo(0, -6); ctx.lineTo(3.5, 0);
+        ctx.moveTo(0, -6); ctx.lineTo(0, -13);
+        ctx.moveTo(-4, -10.5); ctx.lineTo(4, -10.5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -16, 3.3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fill();
+        ctx.restore();
+
+        // Actual figure
+        ctx.strokeStyle = '#0f172a';
+        ctx.fillStyle = '#0f172a';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, 0); ctx.lineTo(0, -6); ctx.lineTo(3.5, 0);
+        ctx.moveTo(0, -6); ctx.lineTo(0, -13);
+        ctx.moveTo(-4, -10.5); ctx.lineTo(4, -10.5);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -16, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Helper: Draw Earth sphere with continents, meridians, Tropic of Cancer, vertical black axis, horizontal red equator
+      function drawEarthModel(ctx, cx, cy, R, rotAngle, sunDir, options) {
+        const { showTropicRing = true } = options || {};
+        // 3D sphere point projection:
+        // x = -R cos(lat) cos(lon + rot)
+        // y =  R sin(lat)   (up)
+        // z =  R cos(lat) sin(lon + rot)  (+z toward viewer)
+        // Small vertical perspective tilt on z ONLY for latitude lines (equator stays straight horizontal red line)
+        const zTilt = 0.22;
+        const proj = (latRad, lonRad) => {
+          const lam = lonRad + rotAngle;
+          const cl = Math.cos(latRad);
+          const x = -R * cl * Math.cos(lam);
+          const y = R * Math.sin(latRad);
+          const z = R * cl * Math.sin(lam);
+          return {
+            sx: cx + x,
+            sy: cy - y + z * zTilt,
+            x, y, z
+          };
+        };
+
+        // 1. Ocean base circle
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        const oceanGrad = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.28, R * 0.1, cx, cy, R);
+        oceanGrad.addColorStop(0, '#60a5fa');
+        oceanGrad.addColorStop(0.6, '#2563eb');
+        oceanGrad.addColorStop(1, '#1d4ed8');
+        ctx.fillStyle = oceanGrad;
+        ctx.fill();
+        ctx.clip();
+
+        // 2. Longitude meridians (every 45 deg) so rotation is unmistakably clear
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1;
+        for (let lonDeg = 0; lonDeg < 360; lonDeg += 45) {
+          const lonRad = lonDeg * DEG;
+          ctx.beginPath();
+          let drawing = false;
+          for (let latDeg = -88; latDeg <= 88; latDeg += 4) {
+            const p = proj(latDeg * DEG, lonRad);
+            if (p.z >= 0) {
+              if (!drawing) { ctx.moveTo(p.sx, p.sy); drawing = true; }
+              else { ctx.lineTo(p.sx, p.sy); }
+            } else {
+              drawing = false;
+            }
+          }
+          ctx.stroke();
+        }
+
+        // 3. Continents (true 3D clipping against front hemisphere z >= 0)
+        ctx.fillStyle = '#34d399';
+        ctx.strokeStyle = '#059669';
+        ctx.lineWidth = 0.8;
+        const normToLimb = (x, y) => {
+          const len = Math.hypot(x, y) || 1;
+          return { x: (x / len) * R, y: (y / len) * R, z: 0, onLimb: true };
+        };
+        for (const poly of CONTINENTS) {
+          // Sample edges finely in 3D sphere coordinates
+          const raw3D = [];
+          for (let i = 0; i < poly.length - 1; i++) {
+            const [lat1, lon1] = poly[i];
+            const [lat2, lon2] = poly[i + 1];
+            const steps = 6;
+            for (let s = 0; s < steps; s++) {
+              const t = s / steps;
+              const lat = (lat1 + (lat2 - lat1) * t) * DEG;
+              const lon = (lon1 + (lon2 - lon1) * t) * DEG;
+              const lam = lon + rotAngle;
+              raw3D.push({
+                x: -R * Math.cos(lat) * Math.cos(lam),
+                y: R * Math.sin(lat),
+                z: R * Math.cos(lat) * Math.sin(lam),
+                onLimb: false
+              });
+            }
+          }
+          if (!raw3D.some(v => v.z > 0)) continue;
+
+          // Sutherland-Hodgman clip against z >= 0
+          const clipped = [];
+          for (let i = 0; i < raw3D.length; i++) {
+            const A = raw3D[i];
+            const B = raw3D[(i + 1) % raw3D.length];
+            const aIn = A.z >= 0;
+            const bIn = B.z >= 0;
+            if (aIn && bIn) {
+              clipped.push(B);
+            } else if (aIn && !bIn) {
+              const t = A.z / (A.z - B.z);
+              clipped.push(normToLimb(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t));
+            } else if (!aIn && bIn) {
+              const t = A.z / (A.z - B.z);
+              clipped.push(normToLimb(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t));
+              clipped.push(B);
+            }
+          }
+          if (clipped.length < 3) continue;
+
+          // Build 2D path, following the outer circle rim between consecutive limb points
+          ctx.beginPath();
+          for (let i = 0; i < clipped.length; i++) {
+            const P = clipped[i];
+            const sx = cx + P.x;
+            const sy = cy - P.y + P.z * zTilt;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+
+            const Q = clipped[(i + 1) % clipped.length];
+            if (P.onLimb && Q.onLimb) {
+              const a1 = Math.atan2(-P.y, P.x);
+              const a2 = Math.atan2(-Q.y, Q.x);
+              let da = a2 - a1;
+              if (da > Math.PI) da -= Math.PI * 2;
+              if (da < -Math.PI) da += Math.PI * 2;
+              const arcSteps = Math.max(2, Math.ceil(Math.abs(da) / 0.12));
+              for (let k = 1; k < arcSteps; k++) {
+                const ang = a1 + (da * k) / arcSteps;
+                ctx.lineTo(cx + R * Math.cos(ang), cy + R * Math.sin(ang));
+              }
+            }
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 4. 3D Sunlight & Night Shadow Mask
+        renderEarthShadingMask(sunDir);
+        ctx.drawImage(shadeCanvas, cx - R, cy - R, R * 2, R * 2);
+
+        // Helper for drawing a 3D latitude ring (back half first, front half second)
+        const drawLatCircle = (latDeg, strokeFront, strokeBack, widthFront, widthBack, dashFront, dashBack) => {
+          const latRad = latDeg * DEG;
+          for (const front of [false, true]) {
+            ctx.beginPath();
+            ctx.strokeStyle = front ? strokeFront : strokeBack;
+            ctx.lineWidth = front ? widthFront : widthBack;
+            ctx.setLineDash(front ? dashFront : dashBack);
+            let started = false;
+            for (let a = 0; a <= 360; a += 4) {
+              const p = proj(latRad, a * DEG);
+              if ((p.z >= 0) === front) {
+                if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+                else ctx.lineTo(p.sx, p.sy);
+              } else {
+                started = false;
+              }
+            }
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        };
+
+        // 5. Tropic of Cancer (23.5°N) & Tropic of Capricorn (-23.5°S) reference rings
+        if (showTropicRing) {
+          drawLatCircle(23.5, 'rgba(255, 255, 255, 0.92)', 'rgba(255, 255, 255, 0.35)', 1.5, 1.5, [5, 4], [3, 4]);
+          drawLatCircle(-23.5, 'rgba(255, 255, 255, 0.38)', 'rgba(255, 255, 255, 0.14)', 1, 1, [5, 4], [3, 4]);
+        }
+
+        // 6. Red Solid Curved Equator Arc (matching Tropic of Cancer 3D perspective)
+        drawLatCircle(0, '#dc2626', 'rgba(220, 38, 38, 0.34)', 2.6, 1.5, [], []);
+
+        ctx.restore(); // End sphere clip
+
+        // Earth outer rim
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Equator label (right outside or slightly inside right limb)
+        ctx.save();
+        ctx.font = '600 13.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#dc2626';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('赤道', cx + R + 6, cy);
+        ctx.restore();
+
+        // 7. Vertical Black Rotation Axis (slightly longer than Earth's diameter)
+        const axisHalfLen = R * 1.26;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - axisHalfLen);
+        ctx.lineTo(cx, cy + axisHalfLen);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Pole labels
+        ctx.save();
+        ctx.font = '700 13px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.fillText('北極 (N)', cx, cy - axisHalfLen - 9);
+        ctx.fillText('南極 (S)', cx, cy + axisHalfLen + 15);
+        ctx.restore();
+      }
+
+      // Helper: Draw a directional curved arrow (for CCW Earth rotation or CW Sun orbit)
+      function drawCurvedArrow(ctx, cx, cy, rx, ry, startAngle, endAngle, ccw, color, label) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, startAngle, endAngle, ccw);
+        ctx.stroke();
+
+        // Arrowhead at endAngle
+        const ex = cx + rx * Math.cos(endAngle);
+        const ey = cy + ry * Math.sin(endAngle);
+        // Tangent direction along ellipse
+        const dir = ccw ? -1 : 1;
+        const tx = -rx * Math.sin(endAngle) * dir;
+        const ty = ry * Math.cos(endAngle) * dir;
+        const tLen = Math.hypot(tx, ty) || 1;
+        const ux = tx / tLen, uy = ty / tLen;
+        const head = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - ux * head - uy * head * 0.55, ey - uy * head + ux * head * 0.55);
+        ctx.lineTo(ex - ux * head + uy * head * 0.55, ey - uy * head - ux * head * 0.55);
+        ctx.closePath();
+        ctx.fill();
+
+        if (label) {
+          ctx.font = '600 13px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, cx + rx + 6, cy);
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // REGION A: Earth rotating CCW from above, Sun on the left
+      // ============================================================
+      function getRegionAMetrics() {
+        const info = sizes.get(canvasA);
+        if (!info) return null;
+        const { w, h, dpr } = info;
+        const dec = state.declinationDeg * DEG;
+        const R = Math.min(w * 0.195, h * 0.27, 70);
+        const cx = w * 0.585;
+        const cy = h * 0.53;
+        const sunDist = Math.min(w * 0.42, R * 2.45);
+        const sunX = cx - sunDist * Math.cos(dec);
+        const sunY = cy - sunDist * Math.sin(dec);
+        const sunR = Math.max(13, R * 0.27);
+        return { w, h, dpr, dec, R, cx, cy, sunDist, sunX, sunY, sunR };
+      }
+
+      function drawRegionA() {
+        const m = getRegionAMetrics();
+        if (!m) return;
+        const { w, h, dpr, dec, R, cx, cy, sunDist, sunX, sunY, sunR } = m;
+        ctxA.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctxA.clearRect(0, 0, w, h);
+
+        const sunDir = { x: -Math.cos(dec), y: Math.sin(dec), z: 0 };
+
+        // Subtle solar rays pointing from Sun toward Earth
+        ctxA.save();
+        ctxA.strokeStyle = 'rgba(245, 158, 11, 0.36)';
+        ctxA.lineWidth = 1.4;
+        ctxA.setLineDash([5, 4]);
+        const rayDirX = Math.cos(dec);
+        const rayDirY = Math.sin(dec); // downward if dec > 0 (since Sun is higher on left)
+        const perpX = -rayDirY;
+        const perpY = rayDirX;
+        for (const offset of [-R * 0.58, 0, R * 0.58]) {
+          const sx = sunX + rayDirX * (sunR + 8) + perpX * offset;
+          const sy = sunY + rayDirY * (sunR + 8) + perpY * offset;
+          const ex = cx - rayDirX * (R + 6) + perpX * offset;
+          const ey = cy - rayDirY * (R + 6) + perpY * offset;
+          ctxA.beginPath();
+          ctxA.moveTo(sx, sy);
+          ctxA.lineTo(ex, ey);
+          ctxA.stroke();
+        }
+        ctxA.setLineDash([]);
+
+        // Central direct ray indicator (bold orange ray to subsolar point on Earth limb)
+        const hitX = cx - R * Math.cos(dec);
+        const hitY = cy - R * Math.sin(dec);
+        ctxA.strokeStyle = '#ea580c';
+        ctxA.lineWidth = 1.8;
+        ctxA.beginPath();
+        ctxA.moveTo(sunX + rayDirX * (sunR + 4), sunY + rayDirY * (sunR + 4));
+        ctxA.lineTo(hitX, hitY);
+        ctxA.stroke();
+
+        // Subsolar point dot
+        ctxA.fillStyle = '#ea580c';
+        ctxA.beginPath();
+        ctxA.arc(hitX, hitY, 3.5, 0, Math.PI * 2);
+        ctxA.fill();
+        ctxA.restore();
+
+        // Subtle arc guide when hovering or dragging Sun in Region A
+        if (state.hoveringSunA || state.draggingSunA) {
+          ctxA.save();
+          ctxA.beginPath();
+          ctxA.arc(cx, cy, sunDist, Math.PI - 23.5 * DEG, Math.PI + 23.5 * DEG, false);
+          ctxA.strokeStyle = 'rgba(234, 88, 12, 0.35)';
+          ctxA.lineWidth = 2;
+          ctxA.setLineDash([4, 4]);
+          ctxA.stroke();
+          ctxA.setLineDash([]);
+
+          ctxA.beginPath();
+          ctxA.arc(sunX, sunY, sunR + 6, 0, Math.PI * 2);
+          ctxA.strokeStyle = 'rgba(234, 88, 12, 0.55)';
+          ctxA.lineWidth = 2;
+          ctxA.stroke();
+          ctxA.restore();
+        }
+
+        // Draw Sun on left
+        drawSun(ctxA, sunX, sunY, sunR, 1);
+        ctxA.save();
+        ctxA.font = '700 13.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxA.fillStyle = '#b45309';
+        ctxA.textAlign = 'center';
+        ctxA.fillText('太陽', sunX, sunY + sunR + 17);
+        ctxA.restore();
+
+        // Observer position on Tropic of Cancer (lat = +23.5°, lon = 0, rotating CCW with H)
+        const lam = state.hourAngle;
+        const obsX = -R * Math.cos(OBS_LAT) * Math.cos(lam);
+        const obsY = R * Math.sin(OBS_LAT);
+        const obsZ = R * Math.cos(OBS_LAT) * Math.sin(lam);
+        const zTilt = 0.22;
+        const obsScreenX = cx + obsX;
+        const obsScreenY = cy - obsY + obsZ * zTilt;
+        const obsScale = 1 + (obsZ / R) * 0.14;
+        // Outward surface normal in screen space
+        const nLen = Math.hypot(obsX, obsY) || 1;
+        const nx = obsX / nLen;
+        const ny = -obsY / nLen;
+
+        // If observer is behind Earth (obsZ < 0), draw before Earth sphere
+        if (obsZ < 0) {
+          drawObserverFigure(ctxA, obsScreenX, obsScreenY, nx, ny, obsScale, 0.52);
+        }
+
+        // Draw rotating Earth
+        drawEarthModel(ctxA, cx, cy, R, state.hourAngle, sunDir, { showTropicRing: true });
+
+        // If observer is on front hemisphere (obsZ >= 0), draw on top of Earth
+        if (obsZ >= 0) {
+          drawObserverFigure(ctxA, obsScreenX, obsScreenY, nx, ny, obsScale, 1);
+        }
+
+        // Tropic of Cancer label
+        ctxA.save();
+        ctxA.font = '600 13px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxA.fillStyle = '#334155';
+        ctxA.textAlign = 'left';
+        ctxA.fillText('北回歸線 (23.5°N)', cx + R * Math.cos(OBS_LAT) + 8, cy - R * Math.sin(OBS_LAT));
+        ctxA.restore();
+
+        // Counter-clockwise rotation indicator around top of axis (viewed from above: Left -> Front -> Right)
+        // On screen ellipse: PI (Left) -> PI/2 (Front/Bottom) -> 0 (Right) is counter-clockwise in canvas!
+        drawCurvedArrow(
+          ctxA,
+          cx,
+          cy - R * 1.13,
+          R * 0.34,
+          R * 0.11,
+          Math.PI * 1.15,
+          -Math.PI * 0.15,
+          true,
+          '#0f172a',
+          '逆時針自轉'
+        );
+      }
+
+      // ============================================================
+      // REGION B: Earth & Person static; Sun orbits CW around Earth
+      // ============================================================
+      function drawRegionB() {
+        const info = sizes.get(canvasB);
+        if (!info) return;
+        const { w, h, dpr } = info;
+        ctxB.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctxB.clearRect(0, 0, w, h);
+
+        const dec = state.declinationDeg * DEG;
+        const R = Math.min(w * 0.155, h * 0.24, 52);
+        const cx = w * 0.50;
+        const cy = h * 0.52;
+        const orbitR = Math.min(w * 0.36, h * 0.42, R * 2.45);
+        const orbitTiltY = 0.42; // Gentle perspective tilt so CW orbit clears Earth nicely
+
+        // Sun position in Region B:
+        // H = 0 -> (-cos(dec), +sin(dec), 0) [Left, Noon]
+        // H = PI/2 -> (0, +sin(dec), -cos(dec)) [Back/West, 18:00]
+        // H = PI -> (+cos(dec), +sin(dec), 0) [Right, Midnight]
+        // H = 3PI/2 -> (0, +sin(dec), +cos(dec)) [Front/East, 06:00]
+        const H = state.hourAngle;
+        const sunDir = {
+          x: -Math.cos(dec) * Math.cos(H),
+          y: Math.sin(dec),
+          z: -Math.cos(dec) * Math.sin(H)
+        };
+
+        const orbitCenterY = cy - orbitR * Math.sin(dec);
+        const orbitRx = orbitR * Math.cos(dec);
+        const orbitRy = orbitRx * orbitTiltY;
+
+        const sunScreenX = cx + orbitR * sunDir.x;
+        const sunScreenY = cy - orbitR * sunDir.y + orbitR * sunDir.z * orbitTiltY;
+        const sunDepth = sunDir.z; // > 0 means front (+Z), < 0 means back (-Z)
+        const sunScale = 1 + sunDepth * 0.16;
+        const sunR = Math.max(10, R * 0.27) * sunScale;
+
+        // Back half of Sun's CW orbital circle (z < 0, top half of ellipse on screen)
+        ctxB.save();
+        ctxB.strokeStyle = 'rgba(234, 88, 12, 0.38)';
+        ctxB.lineWidth = 1.6;
+        ctxB.setLineDash([5, 4]);
+        ctxB.beginPath();
+        ctxB.ellipse(cx, orbitCenterY, orbitRx, orbitRy, 0, Math.PI, Math.PI * 2, false);
+        ctxB.stroke();
+        ctxB.setLineDash([]);
+        ctxB.restore();
+
+        // Back-half CW directional arrow (top-center moving Left -> Right)
+        drawCurvedArrow(
+          ctxB,
+          cx,
+          orbitCenterY,
+          orbitRx,
+          orbitRy,
+          Math.PI * 1.32,
+          Math.PI * 1.68,
+          false,
+          'rgba(234, 88, 12, 0.75)',
+          ''
+        );
+
+        // If Sun is on back half (z < 0), draw Sun BEFORE Earth
+        if (sunDepth < 0) {
+          drawSun(ctxB, sunScreenX, sunScreenY, sunR, 0.88);
+        }
+
+        // Draw Stationary Earth (rotAngle = 0)
+        drawEarthModel(ctxB, cx, cy, R, 0, sunDir, { showTropicRing: true });
+
+        // Fixed Observer on Tropic of Cancer (left side, lon = 0)
+        const obsX = -R * Math.cos(OBS_LAT);
+        const obsY = R * Math.sin(OBS_LAT);
+        const obsPx = cx + obsX;
+        const obsPy = cy - obsY;
+        const nx = -Math.cos(OBS_LAT); // outward radial unit vector in screen coords: (nx, ny)
+        const ny = -Math.sin(OBS_LAT);
+
+        // Tangent Horizon Line at observer's feet:
+        // Northward along tangent: (+sin(23.5), -cos(23.5)) in screen coords (upper-right)
+        // Southward along tangent: (-sin(23.5), +cos(23.5)) in screen coords (lower-left)
+        const horizonHalf = R * 0.92;
+        const txN = Math.sin(OBS_LAT);
+        const tyN = -Math.cos(OBS_LAT);
+
+        const northEndX = obsPx + txN * horizonHalf;
+        const northEndY = obsPy + tyN * horizonHalf;
+        const southEndX = obsPx - txN * horizonHalf;
+        const southEndY = obsPy - tyN * horizonHalf;
+
+        ctxB.save();
+        // Zenith dashed line pointing radially outward from observer
+        const zenithLen = Math.max(R * 1.25, orbitR - R);
+        const zenEndX = obsPx + nx * zenithLen;
+        const zenEndY = obsPy + ny * zenithLen;
+        ctxB.beginPath();
+        ctxB.moveTo(obsPx, obsPy);
+        ctxB.lineTo(zenEndX, zenEndY);
+        ctxB.strokeStyle = '#0284c7';
+        ctxB.lineWidth = 1.8;
+        ctxB.setLineDash([4, 4]);
+        ctxB.stroke();
+        ctxB.setLineDash([]);
+
+        ctxB.font = '700 13px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxB.fillStyle = '#0284c7';
+        ctxB.textAlign = 'right';
+        ctxB.textBaseline = 'bottom';
+        ctxB.fillText('天頂', zenEndX - 3, zenEndY - 2);
+
+        // Tangent horizon line (地平面)
+        ctxB.beginPath();
+        ctxB.moveTo(southEndX, southEndY);
+        ctxB.lineTo(northEndX, northEndY);
+        ctxB.strokeStyle = '#0f172a';
+        ctxB.lineWidth = 2.2;
+        ctxB.stroke();
+
+        // N / S labels on the horizon line
+        ctxB.font = '700 14px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxB.fillStyle = '#0f172a';
+        ctxB.textAlign = 'left';
+        ctxB.textBaseline = 'bottom';
+        ctxB.fillText('北', northEndX + 4, northEndY + 2);
+        ctxB.textAlign = 'right';
+        ctxB.textBaseline = 'top';
+        ctxB.fillText('南', southEndX - 4, southEndY - 2);
+        ctxB.restore();
+
+        // Draw fixed observer standing on the horizon line
+        drawObserverFigure(ctxB, obsPx, obsPy, nx, ny, 0.95, 1);
+
+        // Front half of Sun's CW orbital circle (z >= 0, bottom half of ellipse on screen)
+        ctxB.save();
+        ctxB.strokeStyle = 'rgba(234, 88, 12, 0.72)';
+        ctxB.lineWidth = 1.8;
+        ctxB.setLineDash([6, 4]);
+        ctxB.beginPath();
+        ctxB.ellipse(cx, orbitCenterY, orbitRx, orbitRy, 0, 0, Math.PI, false);
+        ctxB.stroke();
+        ctxB.setLineDash([]);
+        ctxB.restore();
+
+        // Front-half CW directional arrow (bottom-center moving Right -> Left)
+        drawCurvedArrow(
+          ctxB,
+          cx,
+          orbitCenterY,
+          orbitRx,
+          orbitRy,
+          Math.PI * 0.32,
+          Math.PI * 0.68,
+          false,
+          '#ea580c',
+          ''
+        );
+
+        // If Sun is on front half (z >= 0), draw Sun AFTER Earth
+        if (sunDepth >= 0) {
+          drawSun(ctxB, sunScreenX, sunScreenY, sunR, 1);
+        }
+
+        // Orbit direction caption
+        ctxB.save();
+        ctxB.font = '600 13px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxB.fillStyle = '#c2410c';
+        ctxB.textAlign = 'center';
+        ctxB.fillText('太陽順時針繞轉', cx, orbitCenterY + orbitRy + 16);
+        ctxB.restore();
+      }
+
+      // ============================================================
+      // REGION C: Celestial Hemisphere at Tropic of Cancer (Main)
+      // Right = North (+x), Left = South (-x), Outer = East (+z), Inner = West (-z)
+      // ============================================================
+      function getRegionCMetrics() {
+        const info = sizes.get(canvasC);
+        if (!info) return null;
+        const { w, h } = info;
+        const R = Math.min(w * 0.34, h * 0.49, 235);
+        const cx = w * 0.50;
+        const cy = h * 0.68;
+        const pitch = 24 * DEG; // Viewing angle slightly from above
+        return { w, h, R, cx, cy, pitch, cosP: Math.cos(pitch), sinP: Math.sin(pitch) };
+      }
+
+      // Project 3D sky point (x: North+, y: Zenith+, z: East/Outer+) to 2D canvas
+      function projectC(m, x, y, z) {
+        return {
+          sx: m.cx + x,
+          sy: m.cy - y * m.cosP + z * m.sinP,
+          depth: z
+        };
+      }
+
+      // Compute 3D point on celestial sphere (radius R) for declination decDeg and hourAngle H
+      function solarTrackPoint3D(R, decDeg, H) {
+        const dec = decDeg * DEG;
+        const cosPhi = Math.cos(OBS_LAT);
+        const sinPhi = Math.sin(OBS_LAT);
+        // Basis:
+        // P = (cosPhi, sinPhi, 0)  [North Celestial Pole axis]
+        // U = (-sinPhi, cosPhi, 0) [Equinox Noon meridian vector, perpendicular to P]
+        // E = (0, 0, 1)            [East vector, perpendicular to P]
+        const sinD = Math.sin(dec);
+        const cosD = Math.cos(dec);
+        const cosH = Math.cos(H);
+        const sinH = Math.sin(H);
+        const x = R * (sinD * cosPhi + cosD * cosH * (-sinPhi));
+        const y = R * (sinD * sinPhi + cosD * cosH * cosPhi);
+        const z = R * (cosD * (-sinH));
+        return { x, y, z };
+      }
+
+      // Half-day hour angle H0 where solar altitude y = 0
+      function getHalfDayHourAngle(decDeg) {
+        const dec = decDeg * DEG;
+        const val = Math.max(-1, Math.min(1, -Math.tan(dec) * Math.tan(OBS_LAT)));
+        return Math.acos(val);
+      }
+
+      // Hour angle where the projected 3D track touches the outermost dome rim (y*sinP + z*cosP = 0)
+      function getRimHourAngle(decDeg, pitch) {
+        const dec = decDeg * DEG;
+        const sinP = Math.sin(pitch);
+        const cosP = Math.cos(pitch);
+        const U = Math.cos(OBS_LAT) * sinP;
+        const V = cosP;
+        const W = -Math.tan(dec) * Math.sin(OBS_LAT) * sinP;
+        const K = Math.hypot(U, V) || 1;
+        const alpha = Math.atan2(V, U);
+        return Math.acos(Math.max(-1, Math.min(1, W / K))) - alpha;
+      }
+
+      // Remap real hour angle H to Region C track parameter so:
+      // - Sunrise (-H0) and Sunset (+H0) stay pinned to the horizon
+      // - 12:00 Noon (H = 0) sits on the outermost dome rim peak (H_rim > 0)
+      // - Rising (East -> Peak) moves slightly faster along the longer front arc;
+      //   Setting (Peak -> West) moves slightly slower along the shorter back arc.
+      function mapHourAngleForRegionC(decDeg, H, pitch) {
+        let h = ((H + Math.PI) % (Math.PI * 2));
+        if (h < 0) h += Math.PI * 2;
+        h -= Math.PI;
+        const H0 = getHalfDayHourAngle(decDeg);
+        if (Math.abs(h) <= H0) {
+          const Hrim = getRimHourAngle(decDeg, pitch);
+          return h + Hrim * Math.cos((Math.PI / 2) * (h / (H0 || 1)));
+        }
+        return h;
+      }
+
+      // Sample screen points along a track for drawing or hit-testing
+      function sampleTrackPoints(m, decDeg, hStart, hEnd, steps = 90) {
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const H = hStart + (hEnd - hStart) * (i / steps);
+          const p3 = solarTrackPoint3D(m.R, decDeg, H);
+          const p2 = projectC(m, p3.x, p3.y, p3.z);
+          pts.push({ ...p2, x3: p3.x, y3: p3.y, z3: p3.z, H });
+        }
+        return pts;
+      }
+
+      function drawRegionC() {
+        const info = sizes.get(canvasC);
+        if (!info) return;
+        const m = getRegionCMetrics();
+        if (!m) return;
+        const { w, h, dpr } = info;
+        ctxC.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctxC.clearRect(0, 0, w, h);
+
+        const { R, cx, cy, cosP, sinP } = m;
+        const curDec = state.declinationDeg;
+        const H = state.hourAngle;
+
+        // Current Sun 3D position on Region C track (remapped so 12:00 Noon sits on outer dome rim)
+        const Hc = mapHourAngleForRegionC(curDec, H, m.pitch);
+        const sun3 = solarTrackPoint3D(R, curDec, Hc);
+        const sun2 = projectC(m, sun3.x, sun3.y, sun3.z);
+        const sunAboveHorizon = sun3.y >= 0;
+
+        // 1. Draw subtle celestial hemisphere silhouette fill first (sky-blue dome)
+        ctxC.save();
+        ctxC.beginPath();
+        // Upper dome silhouette arc from Left (-R, 0) to Right (+R, 0)
+        // Note: On screen, true silhouette of sphere of radius R has top at cy - R (Wait: orthographic projection of sphere of radius R is ALWAYS a circle of radius R!)
+        ctxC.arc(cx, cy, R, Math.PI, 0, false);
+        // Close along front (outer) rim of horizon ellipse
+        ctxC.ellipse(cx, cy, R, R * sinP, 0, 0, Math.PI, false);
+        ctxC.closePath();
+
+        const domeGrad = ctxC.createRadialGradient(cx, cy - R * 0.35, R * 0.1, cx, cy - R * 0.1, R * 1.15);
+        domeGrad.addColorStop(0, '#dbeafe');
+        domeGrad.addColorStop(0.65, '#bae6fd');
+        domeGrad.addColorStop(1, '#93c5fd');
+        ctxC.fillStyle = domeGrad;
+        ctxC.fill();
+        ctxC.restore();
+
+        // 2. Below-horizon faint dotted continuation of current orange track (under ground)
+        const H0 = getHalfDayHourAngle(curDec);
+        const nightPts = sampleTrackPoints(m, curDec, H0, Math.PI * 2 - H0, 64);
+        ctxC.save();
+        ctxC.beginPath();
+        nightPts.forEach((p, i) => i === 0 ? ctxC.moveTo(p.sx, p.sy) : ctxC.lineTo(p.sx, p.sy));
+        ctxC.strokeStyle = 'rgba(249, 115, 22, 0.28)';
+        ctxC.lineWidth = 1.6;
+        ctxC.setLineDash([4, 5]);
+        ctxC.stroke();
+        ctxC.setLineDash([]);
+        ctxC.restore();
+
+        // If Sun is currently below horizon, draw dimmed Sun underneath translucent ground disk
+        if (!sunAboveHorizon) {
+          drawSun(ctxC, sun2.sx, sun2.sy, 11, 0.36);
+        }
+
+        // 3. Horizon Ground Plane Ellipse (semi-transparent so below-horizon track hints through)
+        ctxC.save();
+        ctxC.beginPath();
+        ctxC.ellipse(cx, cy, R, R * sinP, 0, 0, Math.PI * 2);
+        const groundGrad = ctxC.createRadialGradient(cx, cy, R * 0.05, cx, cy, R);
+        groundGrad.addColorStop(0, 'rgba(220, 252, 231, 0.92)');
+        groundGrad.addColorStop(1, 'rgba(167, 243, 208, 0.88)');
+        ctxC.fillStyle = groundGrad;
+        ctxC.fill();
+        ctxC.strokeStyle = '#15803d';
+        ctxC.lineWidth = 1.8;
+        ctxC.stroke();
+
+        // Cardinal axes on ground plane (South-North horizontal, West-East front-back)
+        ctxC.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+        ctxC.lineWidth = 1.2;
+        ctxC.setLineDash([4, 4]);
+        // South (-R, 0, 0) to North (+R, 0, 0)
+        ctxC.beginPath();
+        ctxC.moveTo(cx - R, cy);
+        ctxC.lineTo(cx + R, cy);
+        ctxC.stroke();
+        // West (0, 0, -R) to East (0, 0, +R)
+        ctxC.beginPath();
+        ctxC.moveTo(cx, cy - R * sinP);
+        ctxC.lineTo(cx, cy + R * sinP);
+        ctxC.stroke();
+        ctxC.setLineDash([]);
+        ctxC.restore();
+
+        // 4. Zenith label placed outside above the sky dome (higher than 夏至)
+        ctxC.save();
+        ctxC.fillStyle = '#0f172a';
+        ctxC.font = '700 13.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxC.textAlign = 'center';
+        ctxC.textBaseline = 'bottom';
+        ctxC.fillText('天頂', cx, cy - R - 31);
+        ctxC.restore();
+
+        // 5. Three Yellow Dashed Reference Tracks: 冬至 (-23.5), 春秋分 (0), 夏至 (+23.5)
+        const refTracks = [
+          { dec: -23.5, label: '冬至' },
+          { dec: 0, label: '春秋分' },
+          { dec: 23.5, label: '夏至' },
+        ];
+        for (const ref of refTracks) {
+          const refH0 = getHalfDayHourAngle(ref.dec);
+          const pts = sampleTrackPoints(m, ref.dec, -refH0, refH0, 90);
+          ctxC.save();
+          // Subtle dark casing so bright yellow stays crisp against light blue sky
+          ctxC.beginPath();
+          pts.forEach((p, i) => i === 0 ? ctxC.moveTo(p.sx, p.sy) : ctxC.lineTo(p.sx, p.sy));
+          ctxC.strokeStyle = 'rgba(15, 23, 42, 0.42)';
+          ctxC.lineWidth = 3.8;
+          ctxC.setLineDash([7, 5]);
+          ctxC.stroke();
+
+          ctxC.beginPath();
+          pts.forEach((p, i) => i === 0 ? ctxC.moveTo(p.sx, p.sy) : ctxC.lineTo(p.sx, p.sy));
+          ctxC.strokeStyle = '#fde047';
+          ctxC.lineWidth = 2.3;
+          ctxC.setLineDash([7, 5]);
+          ctxC.stroke();
+          ctxC.setLineDash([]);
+
+          // Label outside the sky dome, above each yellow dashed track's noon crest
+          const noon3 = solarTrackPoint3D(R, ref.dec, 0);
+          const noonP = projectC(m, noon3.x, noon3.y, noon3.z);
+          const theta = (ref.dec - OBS_LAT_DEG) * DEG; // 0 for 夏至, -23.5° for 春秋分, -47° for 冬至
+          const labelR = R + 10;
+          const lx = ref.dec > 20 ? cx : cx + labelR * Math.sin(theta);
+          const ly = ref.dec > 20 ? cy - R - 9 : cy - labelR * Math.cos(theta);
+
+          // Short solid pointer hairline from the yellow curve peak to the rim/label
+          ctxC.beginPath();
+          ctxC.moveTo(noonP.sx, noonP.sy);
+          ctxC.lineTo(lx, ly + 2);
+          ctxC.strokeStyle = 'rgba(161, 98, 7, 0.55)';
+          ctxC.lineWidth = 1.1;
+          ctxC.stroke();
+
+          ctxC.font = '700 13.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+          ctxC.fillStyle = '#a16207';
+          ctxC.textAlign = ref.dec > 20 ? 'center' : 'right';
+          ctxC.textBaseline = 'bottom';
+          ctxC.fillText(ref.label, lx, ly);
+          ctxC.restore();
+        }
+
+        // 6. Black Rotation Axis passing through observer at (0,0,0), 23.5° above Northern horizon
+        const axCos = Math.cos(OBS_LAT);
+        const axSin = Math.sin(OBS_LAT);
+        const axisStart = projectC(m, -R * 0.28 * axCos, -R * 0.28 * axSin, 0);
+        const axisEnd = projectC(m, R * 1.18 * axCos, R * 1.18 * axSin, 0);
+
+        ctxC.save();
+        ctxC.beginPath();
+        ctxC.moveTo(axisStart.sx, axisStart.sy);
+        ctxC.lineTo(axisEnd.sx, axisEnd.sy);
+        ctxC.strokeStyle = '#090d16';
+        ctxC.lineWidth = 2.6;
+        ctxC.stroke();
+
+        // Arrowhead pointing to Northern sky
+        const adx = axisEnd.sx - cx;
+        const ady = axisEnd.sy - cy;
+        const aLen = Math.hypot(adx, ady) || 1;
+        const ux = adx / aLen, uy = ady / aLen;
+        ctxC.fillStyle = '#090d16';
+        ctxC.beginPath();
+        ctxC.moveTo(axisEnd.sx, axisEnd.sy);
+        ctxC.lineTo(axisEnd.sx - ux * 9 - uy * 4.5, axisEnd.sy - uy * 9 + ux * 4.5);
+        ctxC.lineTo(axisEnd.sx - ux * 9 + uy * 4.5, axisEnd.sy - uy * 9 - ux * 4.5);
+        ctxC.closePath();
+        ctxC.fill();
+
+        // 23.5° angle arc between North ground ray (+x) and Rotation Axis
+        const arcR = R * 0.34;
+        ctxC.beginPath();
+        for (let a = 0; a <= 23.5; a += 1) {
+          const rad = a * DEG;
+          const pt = projectC(m, arcR * Math.cos(rad), arcR * Math.sin(rad), 0);
+          a === 0 ? ctxC.moveTo(pt.sx, pt.sy) : ctxC.lineTo(pt.sx, pt.sy);
+        }
+        ctxC.strokeStyle = '#0f172a';
+        ctxC.lineWidth = 1.4;
+        ctxC.stroke();
+
+        const angleLabelPt = projectC(m, (arcR + 18) * Math.cos(11.5 * DEG), (arcR + 18) * Math.sin(11.5 * DEG), 0);
+        ctxC.font = '700 13.5px "JetBrains Mono", monospace';
+        ctxC.fillStyle = '#0f172a';
+        ctxC.textAlign = 'left';
+        ctxC.textBaseline = 'middle';
+        ctxC.fillText('23.5°', angleLabelPt.sx, angleLabelPt.sy);
+
+        ctxC.font = '700 14px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxC.fillStyle = '#0f172a';
+        ctxC.textAlign = 'left';
+        ctxC.fillText('自轉軸', axisEnd.sx + 6, axisEnd.sy - 2);
+        ctxC.restore();
+
+        // 7. Current Day Solar Track (Orange Solid Line, above horizon)
+        const dayPts = sampleTrackPoints(m, curDec, -H0, H0, 100);
+        ctxC.save();
+        // Hover / Drag glow halo
+        if (state.hoveringTrack || state.draggingTrack) {
+          ctxC.beginPath();
+          dayPts.forEach((p, i) => i === 0 ? ctxC.moveTo(p.sx, p.sy) : ctxC.lineTo(p.sx, p.sy));
+          ctxC.strokeStyle = 'rgba(251, 146, 60, 0.42)';
+          ctxC.lineWidth = 10;
+          ctxC.lineCap = 'round';
+          ctxC.stroke();
+        }
+        // Main orange solid line
+        ctxC.beginPath();
+        dayPts.forEach((p, i) => i === 0 ? ctxC.moveTo(p.sx, p.sy) : ctxC.lineTo(p.sx, p.sy));
+        ctxC.strokeStyle = '#f97316';
+        ctxC.lineWidth = state.draggingTrack || state.hoveringTrack ? 4.2 : 3.4;
+        ctxC.lineCap = 'round';
+        ctxC.stroke();
+
+        // Sunrise & Sunset anchor dots on the horizon
+        const risePt = dayPts[0];
+        const setPt = dayPts[dayPts.length - 1];
+        for (const pt of [risePt, setPt]) {
+          ctxC.beginPath();
+          ctxC.arc(pt.sx, pt.sy, 4.2, 0, Math.PI * 2);
+          ctxC.fillStyle = '#ffffff';
+          ctxC.fill();
+          ctxC.strokeStyle = '#ea580c';
+          ctxC.lineWidth = 2;
+          ctxC.stroke();
+        }
+        ctxC.restore();
+
+        // 8. Observer standing at center (0, 0, 0) of the hemisphere
+        drawObserverFigure(ctxC, cx, cy, 0, -1, 1.05, 1);
+
+        // 9. Sky Dome Outer Rim (drawn before Sun so 12:00 Noon Sun sits cleanly on the rim)
+        ctxC.save();
+        ctxC.beginPath();
+        ctxC.arc(cx, cy, R, Math.PI, 0, false);
+        ctxC.strokeStyle = '#334155';
+        ctxC.lineWidth = 1.6;
+        ctxC.stroke();
+        ctxC.restore();
+
+        // 10. Sightline from observer to Sun when above horizon + Sun disk
+        if (sunAboveHorizon) {
+          ctxC.save();
+          ctxC.beginPath();
+          ctxC.moveTo(cx, cy - 8);
+          ctxC.lineTo(sun2.sx, sun2.sy);
+          ctxC.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+          ctxC.lineWidth = 1.4;
+          ctxC.setLineDash([4, 4]);
+          ctxC.stroke();
+          ctxC.setLineDash([]);
+          ctxC.restore();
+
+          drawSun(ctxC, sun2.sx, sun2.sy, 12.5, 1);
+        }
+
+        // 11. Cardinal Direction Labels at Horizon: Right=北, Left=南, Outer=東, Inner=西
+        ctxC.save();
+        ctxC.font = '700 15.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+        ctxC.fillStyle = '#0f172a';
+
+        // North (Right)
+        ctxC.textAlign = 'left';
+        ctxC.textBaseline = 'middle';
+        ctxC.fillText('北 (N)', cx + R + 10, cy);
+
+        // South (Left)
+        ctxC.textAlign = 'right';
+        ctxC.textBaseline = 'middle';
+        ctxC.fillText('南 (S)', cx - R - 10, cy);
+
+        // East (Outer / Front)
+        ctxC.textAlign = 'center';
+        ctxC.textBaseline = 'top';
+        ctxC.fillText('東 (E)', cx, cy + R * sinP + 8);
+
+        // West (Inner / Back)
+        ctxC.textAlign = 'center';
+        ctxC.textBaseline = 'bottom';
+        ctxC.fillStyle = '#0f172a';
+        const westY = cy - R * sinP - 6;
+        ctxC.fillText('西 (W)', cx, westY);
+        ctxC.restore();
+      }
+
+      // ============================================================
+      // Interactive Dragging on Orange Track in Region C
+      // ============================================================
+      function getCanvasPoint(canvas, evt) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: evt.clientX - rect.left,
+          y: evt.clientY - rect.top
+        };
+      }
+
+      function distanceToOrangeTrack(mx, my) {
+        const m = getRegionCMetrics();
+        if (!m) return Infinity;
+        const H0 = getHalfDayHourAngle(state.declinationDeg);
+        const pts = sampleTrackPoints(m, state.declinationDeg, -H0, H0, 72);
+        let minDist = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const dx = b.sx - a.sx;
+          const dy = b.sy - a.sy;
+          const len2 = dx * dx + dy * dy;
+          let t = 0;
+          if (len2 > 0) {
+            t = Math.max(0, Math.min(1, ((mx - a.sx) * dx + (my - a.sy) * dy) / len2));
+          }
+          const px = a.sx + t * dx;
+          const py = a.sy + t * dy;
+          const d = Math.hypot(mx - px, my - py);
+          if (d < minDist) minDist = d;
+        }
+        return minDist;
+      }
+
+      canvasC.addEventListener('pointerdown', (evt) => {
+        const pt = getCanvasPoint(canvasC, evt);
+        const dist = distanceToOrangeTrack(pt.x, pt.y);
+        if (dist <= 22) {
+          state.draggingTrack = true;
+          state.dragStartX = pt.x;
+          state.dragStartY = pt.y;
+          state.dragStartSinDec = Math.sin(state.declinationDeg * DEG);
+          canvasC.setPointerCapture(evt.pointerId);
+          canvasC.style.cursor = 'grabbing';
+        }
+      });
+
+      canvasC.addEventListener('pointermove', (evt) => {
+        const pt = getCanvasPoint(canvasC, evt);
+        if (state.draggingTrack) {
+          const m = getRegionCMetrics();
+          if (!m) return;
+          // Axis direction on screen: P_screen = (cos(23.5), -sin(23.5) * cosP)
+          const px = Math.cos(OBS_LAT);
+          const py = -Math.sin(OBS_LAT) * m.cosP;
+          const pNorm2 = px * px + py * py;
+          const dx = pt.x - state.dragStartX;
+          const dy = pt.y - state.dragStartY;
+          // Displacement projected onto axis direction maps 1:1 to delta(sin(dec))
+          const deltaSin = (dx * px + dy * py) / (m.R * pNorm2);
+          const maxSin = Math.sin(23.5 * DEG);
+          const clampedSin = Math.max(-maxSin, Math.min(maxSin, state.dragStartSinDec + deltaSin));
+          const newDec = Math.asin(clampedSin) * RAD;
+          setDeclination(newDec);
+        } else {
+          const dist = distanceToOrangeTrack(pt.x, pt.y);
+          const near = dist <= 18;
+          if (near !== state.hoveringTrack) {
+            state.hoveringTrack = near;
+            canvasC.style.cursor = near ? 'grab' : 'default';
+          }
+        }
+      });
+
+      function endDrag(evt) {
+        if (state.draggingTrack) {
+          state.draggingTrack = false;
+          canvasC.style.cursor = state.hoveringTrack ? 'grab' : 'default';
+          if (canvasC.hasPointerCapture && canvasC.hasPointerCapture(evt.pointerId)) {
+            canvasC.releasePointerCapture(evt.pointerId);
+          }
+        }
+      }
+      canvasC.addEventListener('pointerup', endDrag);
+      canvasC.addEventListener('pointercancel', endDrag);
+
+      // ============================================================
+      // Interactive Vertical Dragging on Sun in Region A
+      // ============================================================
+      function isNearSunA(mx, my) {
+        const m = getRegionAMetrics();
+        if (!m) return false;
+        const d = Math.hypot(mx - m.sunX, my - m.sunY);
+        return d <= Math.max(28, m.sunR * 1.9);
+      }
+
+      canvasA.addEventListener('pointerdown', (evt) => {
+        const pt = getCanvasPoint(canvasA, evt);
+        const m = getRegionAMetrics();
+        if (m && isNearSunA(pt.x, pt.y)) {
+          state.draggingSunA = true;
+          state.dragSunOffsetY = pt.y - m.sunY;
+          canvasA.setPointerCapture(evt.pointerId);
+          canvasA.style.cursor = 'grabbing';
+        }
+      });
+
+      canvasA.addEventListener('pointermove', (evt) => {
+        const pt = getCanvasPoint(canvasA, evt);
+        if (state.draggingSunA) {
+          const m = getRegionAMetrics();
+          if (!m) return;
+          const targetSunY = pt.y - state.dragSunOffsetY;
+          const maxSin = Math.sin(23.5 * DEG);
+          const sinDec = Math.max(-maxSin, Math.min(maxSin, (m.cy - targetSunY) / m.sunDist));
+          const newDec = Math.asin(sinDec) * RAD;
+          setDeclination(newDec);
+        } else {
+          const near = isNearSunA(pt.x, pt.y);
+          if (near !== state.hoveringSunA) {
+            state.hoveringSunA = near;
+            canvasA.style.cursor = near ? 'ns-resize' : 'default';
+          }
+        }
+      });
+
+      function endDragSunA(evt) {
+        if (state.draggingSunA) {
+          state.draggingSunA = false;
+          const pt = getCanvasPoint(canvasA, evt);
+          state.hoveringSunA = isNearSunA(pt.x, pt.y);
+          canvasA.style.cursor = state.hoveringSunA ? 'ns-resize' : 'default';
+          if (canvasA.hasPointerCapture && canvasA.hasPointerCapture(evt.pointerId)) {
+            canvasA.releasePointerCapture(evt.pointerId);
+          }
+        }
+      }
+      canvasA.addEventListener('pointerup', endDragSunA);
+      canvasA.addEventListener('pointercancel', endDragSunA);
+
+      // ============================================================
+      // UI State Sync & Astronomical Readouts
+      // ============================================================
+      function formatDeclinationLabel(dec) {
+        const abs = Math.abs(dec).toFixed(1);
+        if (Math.abs(dec) < 0.05) return '0.0°';
+        return dec > 0 ? `${abs}° N` : `${abs}° S`;
+      }
+
+      function setDeclination(val) {
+        const clamped = Math.max(-23.5, Math.min(23.5, Math.round(val * 10) / 10));
+        state.declinationDeg = clamped;
+        declinationSlider.value = String(clamped);
+        declinationReadout.textContent = formatDeclinationLabel(clamped);
+
+        presetButtons.forEach((btn) => {
+          const target = parseFloat(btn.dataset.dec);
+          btn.classList.toggle('active', Math.abs(clamped - target) < 0.15);
+        });
+
+        // Update maximum noon altitude & daylight duration
+        const maxAlt = 90 - Math.abs(OBS_LAT_DEG - clamped);
+        maxAltReadout.textContent = `${maxAlt.toFixed(1)}°${Math.abs(maxAlt - 90) < 0.1 ? '（正頭頂）' : ''}`;
+
+        const H0 = getHalfDayHourAngle(clamped);
+        const dayHoursFloat = (2 * H0 * RAD) / 15;
+        const dh = Math.floor(dayHoursFloat);
+        const dm = Math.round((dayHoursFloat - dh) * 60);
+        dayLengthReadout.textContent = `${dh}h ${String(dm).padStart(2, '0')}m`;
+      }
+
+      function updateTimeReadouts() {
+        const solarHours = ((state.hourAngle / (Math.PI * 2)) * 24 + 12) % 24;
+        const hrs = Math.floor(solarHours);
+        const mins = Math.floor((solarHours - hrs) * 60);
+        solarTimeReadout.textContent = `太陽時 ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+        timeScrubber.value = solarHours.toFixed(2);
+
+        // Current solar altitude
+        const dec = state.declinationDeg * DEG;
+        const sinAlt = Math.sin(OBS_LAT) * Math.sin(dec) + Math.cos(OBS_LAT) * Math.cos(dec) * Math.cos(state.hourAngle);
+        const altDeg = Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD;
+        altReadout.textContent = altDeg >= 0 ? `${altDeg.toFixed(1)}°` : '地平線下';
+      }
+
+      declinationSlider.addEventListener('input', (e) => {
+        setDeclination(parseFloat(e.target.value));
+      });
+
+      presetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setDeclination(parseFloat(btn.dataset.dec));
+        });
+      });
+
+      playPauseBtn.addEventListener('click', () => {
+        state.playing = !state.playing;
+        playPauseBtn.textContent = state.playing ? '暫停' : '播放';
+      });
+
+      noonBtn.addEventListener('click', () => {
+        state.hourAngle = 0;
+        updateTimeReadouts();
+      });
+
+      speedButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.speed = parseFloat(btn.dataset.speed);
+          speedButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      timeScrubber.addEventListener('input', (e) => {
+        const h = parseFloat(e.target.value);
+        state.hourAngle = (((h - 12 + 24) % 24) / 24) * Math.PI * 2;
+        updateTimeReadouts();
+      });
+
+      // Initialize default state (Declination = 0° Equator, HourAngle = 0 Noon)
+      setDeclination(0);
+      updateTimeReadouts();
+
+      // Animation Loop (synchronized across Region A, Region B, Region C)
+      let lastTime = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.1, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (state.playing) {
+          state.hourAngle = (state.hourAngle + (dt / PERIOD_SECONDS) * Math.PI * 2 * state.speed) % (Math.PI * 2);
+          updateTimeReadouts();
+        }
+
+        drawRegionA();
+        drawRegionB();
+        drawRegionC();
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
