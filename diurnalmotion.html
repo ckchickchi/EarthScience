@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>地球自轉與天體運行模擬</title>
+    <meta name="description" content="從北極上空俯視地球自轉與地面觀察者視角的天體運行互動模擬網頁。" />
+    <meta property="og:title" content="地球自轉與天體運行模擬" />
+    <meta property="og:description" content="從北極上空俯視地球自轉與地面觀察者視角的天體運行互動模擬網頁。" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg-page: #f1f5f9;
+        --bg-surface: #ffffff;
+        --border-hairline: #cbd5e1;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --accent: #0284c7;
+        --accent-hover: #0369a1;
+        --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+        --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background-color: var(--bg-page);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Top Header & Controls */
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 12px 24px;
+        background-color: var(--bg-surface);
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .brand-group {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .app-title {
+        margin: 0;
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .telemetry-text {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      .tabular-time {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .controls-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        min-height: 40px;
+        font-family: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        border-radius: 8px;
+        border: 1px solid var(--border-hairline);
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+      }
+
+      .btn:hover {
+        background-color: #f8fafc;
+        border-color: #94a3b8;
+      }
+
+      .btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .btn-rotation {
+        background-color: #f8fafc;
+      }
+
+      .btn-rotation[aria-pressed="true"] {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn-rotation[aria-pressed="true"]:hover {
+        background-color: var(--accent-hover);
+      }
+
+      .switch-track {
+        width: 34px;
+        height: 18px;
+        border-radius: 999px;
+        background-color: #cbd5e1;
+        position: relative;
+        transition: background-color 150ms ease;
+        flex-shrink: 0;
+      }
+
+      .btn-rotation[aria-pressed="true"] .switch-track {
+        background-color: rgba(255, 255, 255, 0.35);
+      }
+
+      .switch-thumb {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background-color: #ffffff;
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .btn-rotation[aria-pressed="true"] .switch-thumb {
+        transform: translateX(16px);
+      }
+
+      /* Split Workspace: Left A, Right B */
+      .workspace {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        padding: 16px 24px 20px;
+        max-width: 1520px;
+        width: 100%;
+        margin: 0 auto;
+        align-items: stretch;
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      .panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-hairline);
+        background-color: #ffffff;
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .panel-subtitle {
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+      }
+
+      .stage-wrap {
+        position: relative;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 360px;
+      }
+
+      .stage-a {
+        background-color: #070b18;
+      }
+
+      .stage-b {
+        background-color: #87cefa;
+        transition: background-color 180ms ease;
+      }
+
+      .stage-b.is-night {
+        background-color: #000000;
+      }
+
+      svg.sim-svg {
+        width: 100%;
+        height: 100%;
+        max-height: calc(100vh - 180px);
+        display: block;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      #svg-a {
+        touch-action: none;
+      }
+
+      #observer-drag-area {
+        cursor: grab;
+      }
+
+      #svg-a.dragging,
+      #svg-a.dragging #observer-drag-area {
+        cursor: grabbing;
+      }
+
+      .panel-footer {
+        padding: 10px 16px;
+        border-top: 1px solid var(--border-hairline);
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background-color: #f8fafc;
+      }
+
+      @media (max-width: 960px) {
+        .workspace {
+          grid-template-columns: 1fr;
+          padding: 12px;
+        }
+
+        .topbar {
+          padding: 12px 16px;
+        }
+
+        svg.sim-svg {
+          max-height: 460px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-group">
+          <h1 class="app-title">地球自轉與天體運行模擬</h1>
+          <div class="telemetry-text" aria-live="polite">
+            <span>時刻</span>
+            <span id="header-time" class="tabular-time">12:00</span>
+            <span aria-hidden="true">·</span>
+            <span id="header-angle" class="tabular-time">0°</span>
+            <span aria-hidden="true">·</span>
+            <span id="header-sky-state">白晝（太陽位於地平面上方）</span>
+          </div>
+        </div>
+
+        <div class="controls-group">
+          <button
+            id="btn-auto-rotate"
+            type="button"
+            class="btn btn-rotation"
+            aria-pressed="false"
+          >
+            <span class="switch-track" aria-hidden="true">
+              <span class="switch-thumb"></span>
+            </span>
+            <span>地球自轉</span>
+          </button>
+
+          <button id="btn-reset" type="button" class="btn">
+            重設 12:00
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- A 區塊：北極上空俯視圖 -->
+        <section class="panel" aria-labelledby="title-panel-a">
+          <div class="panel-header">
+            <h2 id="title-panel-a" class="panel-title">A 區塊：北極上空俯視圖</h2>
+            <span class="panel-subtitle">逆時針自轉 · 拖曳地面觀察者旋轉</span>
+          </div>
+
+          <div class="stage-wrap stage-a">
+            <svg
+              id="svg-a"
+              class="sim-svg"
+              viewBox="0 0 600 600"
+              role="img"
+              aria-label="北極上空俯視地球自轉模擬圖，可拖曳地球表面的人旋轉"
+              tabindex="0"
+            >
+              <!-- Faint celestial circle sharing the exact radius of Sun, Moon, and Stars (r = 206) -->
+              <circle
+                cx="300"
+                cy="300"
+                r="206"
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.2)"
+                stroke-width="1.2"
+                stroke-dasharray="4 6"
+              />
+
+              <!-- Stars container (on r = 206 circle) -->
+              <g id="stars-a"></g>
+
+              <!-- Faint guide orbit for person's feet -->
+              <circle
+                cx="300"
+                cy="300"
+                r="62"
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.25)"
+                stroke-width="1"
+              />
+
+              <!-- Moon on the Left (same size as Sun, light gray) -->
+              <g id="moon-a">
+                <circle
+                  cx="94"
+                  cy="300"
+                  r="22"
+                  fill="#d1d5db"
+                  stroke="#9ca3af"
+                  stroke-width="1.5"
+                />
+                <text
+                  x="38"
+                  y="300"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  fill="#cbd5e1"
+                  font-size="22"
+                  font-weight="700"
+                >
+                  月球
+                </text>
+              </g>
+
+              <!-- Sun on the Right (light yellow circle) -->
+              <g id="sun-a">
+                <circle
+                  cx="506"
+                  cy="300"
+                  r="22"
+                  fill="#fef08a"
+                  stroke="#facc15"
+                  stroke-width="1.5"
+                />
+                <text
+                  x="562"
+                  y="300"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  fill="#fef08a"
+                  font-size="22"
+                  font-weight="700"
+                >
+                  太陽
+                </text>
+              </g>
+
+              <!-- Earth at the center: larger, right half light blue, left half dark blue -->
+              <g id="earth-a">
+                <!-- Lit hemisphere (right half: facing Sun) -->
+                <path
+                  d="M 300 238 A 62 62 0 0 1 300 362 Z"
+                  fill="#7dd3fc"
+                />
+                <!-- Unlit hemisphere (left half: away from Sun) -->
+                <path
+                  d="M 300 238 A 62 62 0 0 0 300 362 Z"
+                  fill="#1e3a8a"
+                />
+                <!-- Subtle terminator & rim -->
+                <line
+                  x1="300"
+                  y1="238"
+                  x2="300"
+                  y2="362"
+                  stroke="rgba(15, 23, 42, 0.35)"
+                  stroke-width="1"
+                />
+                <circle
+                  cx="300"
+                  cy="300"
+                  r="62"
+                  fill="none"
+                  stroke="rgba(226, 232, 240, 0.55)"
+                  stroke-width="1.5"
+                />
+
+                <!-- Orange-red counter-clockwise rotation arrow inside Earth -->
+                <!-- Sweeps CCW from lower-right (45deg) through top (-90deg) to lower-left (-225deg / +135deg) -->
+                <path
+                  d="M 324.0 324.0 A 34 34 0 1 0 276.0 324.0"
+                  fill="none"
+                  stroke="#ff5722"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                />
+                <!-- Arrowhead at (276.0, 324.0) pointing down-right (+0.707, +0.707) along CCW tangent -->
+                <polygon
+                  points="283.5,331.5 280.2,315.8 267.8,328.2"
+                  fill="#ff5722"
+                />
+                <!-- North Pole center marker -->
+                <circle cx="300" cy="300" r="3" fill="#ffffff" />
+                <text
+                  x="300"
+                  y="284"
+                  text-anchor="middle"
+                  fill="#ffffff"
+                  font-size="17"
+                  font-weight="700"
+                  paint-order="stroke"
+                  stroke="rgba(15, 23, 42, 0.75)"
+                  stroke-width="3.5"
+                >
+                  北極
+                </text>
+              </g>
+
+              <!-- Rotating Group: Person + Tangent Horizon + East/West Labels + Overhead Time -->
+              <g id="observer-group" transform="rotate(0, 300, 300)">
+                <!-- Tangent Horizon Line at x = 362 -->
+                <line
+                  x1="362"
+                  y1="218"
+                  x2="362"
+                  y2="382"
+                  stroke="#f8fafc"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <!-- Small directional ticks on horizon ends -->
+                <circle cx="362" cy="218" r="3.5" fill="#38bdf8" />
+                <circle cx="362" cy="382" r="3.5" fill="#fbbf24" />
+
+                <!-- East label (上方) -->
+                <text
+                  id="label-east-a"
+                  x="362"
+                  y="194"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  fill="#7dd3fc"
+                  font-size="24"
+                  font-weight="700"
+                  transform="rotate(0, 362, 194)"
+                >
+                  東方
+                </text>
+
+                <!-- West label (下方) -->
+                <text
+                  id="label-west-a"
+                  x="362"
+                  y="406"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  fill="#fde68a"
+                  font-size="24"
+                  font-weight="700"
+                  transform="rotate(0, 362, 406)"
+                >
+                  西方
+                </text>
+
+                <!-- Person standing on Earth's surface pointing radially outward (+x) -->
+                <g id="person-a">
+                  <!-- Legs -->
+                  <line x1="362" y1="295" x2="375" y2="299" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" />
+                  <line x1="362" y1="305" x2="375" y2="301" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" />
+                  <!-- Torso -->
+                  <line x1="375" y1="300" x2="387" y2="300" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" />
+                  <!-- Arms -->
+                  <line x1="383" y1="291" x2="383" y2="309" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round" />
+                  <!-- Head -->
+                  <circle cx="394" cy="300" r="6" fill="#f8fafc" stroke="#0f172a" stroke-width="1" />
+                </g>
+
+                <!-- Overhead Time Display (24-hour HH:MM) -->
+                <g id="time-badge-a" transform="rotate(0, 441, 300)">
+                  <rect
+                    x="402"
+                    y="282"
+                    width="78"
+                    height="36"
+                    rx="8"
+                    fill="rgba(15, 23, 42, 0.9)"
+                    stroke="#38bdf8"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    id="time-text-a"
+                    x="441"
+                    y="300"
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                    fill="#ffffff"
+                    font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                    font-size="21"
+                    font-weight="700"
+                  >
+                    12:00
+                  </text>
+                </g>
+
+                <!-- Generous invisible drag hit area covering person, time, and tangent handle -->
+                <circle
+                  id="observer-drag-area"
+                  cx="402"
+                  cy="300"
+                  r="76"
+                  fill="transparent"
+                />
+              </g>
+            </svg>
+          </div>
+
+          <div class="panel-footer">
+            <span>人每逆時針旋轉 1°，時間增加 4 分鐘</span>
+            <span>可用滑鼠／觸控拖曳，或使用方向鍵微調</span>
+          </div>
+        </section>
+
+        <!-- B 區塊：地面觀察者看見的天體運行 -->
+        <section class="panel" aria-labelledby="title-panel-b">
+          <div class="panel-header">
+            <h2 id="title-panel-b" class="panel-title">B 區塊：地面觀察者視角</h2>
+            <span class="panel-subtitle">以地平面為直徑的圓周天體運行</span>
+          </div>
+
+          <div id="stage-b" class="stage-wrap stage-b">
+            <svg
+              id="svg-b"
+              class="sim-svg"
+              viewBox="0 0 600 600"
+              role="img"
+              aria-label="地面觀察者看見的太陽、月亮與星星在天球圓周上運行的視角"
+            >
+              <!-- Subtle ground shading below horizon so day/night background color remains dominant -->
+              <rect
+                id="ground-veil-b"
+                x="0"
+                y="300"
+                width="600"
+                height="300"
+                fill="rgba(15, 23, 42, 0.22)"
+              />
+
+              <!-- Celestial Path Circle whose diameter is the horizon line (center 300,300, radius 208) -->
+              <circle
+                id="orbit-circle-b"
+                cx="300"
+                cy="300"
+                r="208"
+                fill="none"
+                stroke="rgba(15, 23, 42, 0.28)"
+                stroke-width="1.5"
+                stroke-dasharray="6 5"
+              />
+
+              <!-- Zenith reference line (faint vertical guide from person's head) -->
+              <line
+                id="zenith-guide-b"
+                x1="300"
+                y1="92"
+                x2="300"
+                y2="260"
+                stroke="rgba(15, 23, 42, 0.14)"
+                stroke-width="1"
+                stroke-dasharray="3 4"
+              />
+
+              <!-- Stars layer in B (visible only when Sun is below horizon & star is above horizon) -->
+              <g id="stars-b"></g>
+
+              <!-- Moon in B (same size as Sun, light gray) -->
+              <g id="moon-b" transform="translate(300, 508)">
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="22"
+                  fill="#d1d5db"
+                  stroke="#9ca3af"
+                  stroke-width="1.5"
+                />
+                <text
+                  id="moon-label-b"
+                  x="0"
+                  y="41"
+                  text-anchor="middle"
+                  fill="#e2e8f0"
+                  font-size="21"
+                  font-weight="700"
+                >
+                  月亮
+                </text>
+              </g>
+
+              <!-- Sun in B (light yellow circle) -->
+              <g id="sun-b" transform="translate(300, 92)">
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="22"
+                  fill="#fef08a"
+                  stroke="#eab308"
+                  stroke-width="1.5"
+                />
+                <text
+                  id="sun-label-b"
+                  x="0"
+                  y="-35"
+                  text-anchor="middle"
+                  fill="#0f172a"
+                  font-size="21"
+                  font-weight="700"
+                >
+                  太陽
+                </text>
+              </g>
+
+              <!-- Horizontal Horizon Line (Diameter: x = 92 to x = 508, y = 300) -->
+              <line
+                id="horizon-line-b"
+                x1="92"
+                y1="300"
+                x2="508"
+                y2="300"
+                stroke="#0f172a"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+              <circle id="horizon-dot-e" cx="92" cy="300" r="4" fill="#0f172a" />
+              <circle id="horizon-dot-w" cx="508" cy="300" r="4" fill="#0f172a" />
+
+              <!-- East (left) & West (right) labels -->
+              <text
+                id="label-east-b"
+                x="34"
+                y="300"
+                text-anchor="middle"
+                dominant-baseline="central"
+                fill="#0f172a"
+                font-size="24"
+                font-weight="700"
+              >
+                東方
+              </text>
+              <text
+                id="label-west-b"
+                x="566"
+                y="300"
+                text-anchor="middle"
+                dominant-baseline="central"
+                fill="#0f172a"
+                font-size="24"
+                font-weight="700"
+              >
+                西方
+              </text>
+
+              <!-- Person standing upright at the center of the horizon line (300, 300) -->
+              <g id="person-b">
+                <!-- Legs -->
+                <line x1="295" y1="300" x2="300" y2="287" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round" />
+                <line x1="305" y1="300" x2="300" y2="287" stroke="#0f172a" stroke-width="2.8" stroke-linecap="round" />
+                <!-- Torso -->
+                <line x1="300" y1="287" x2="300" y2="274" stroke="#0f172a" stroke-width="3.2" stroke-linecap="round" />
+                <!-- Arms -->
+                <line x1="291" y1="280" x2="309" y2="280" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round" />
+                <!-- Head -->
+                <circle cx="300" cy="267" r="6.5" fill="#0f172a" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="panel-footer">
+            <span id="footer-b-info">太陽位於地平面上方：背景淺藍、星星不可見</span>
+            <span>地平面左東右西</span>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        const CENTER = 300;
+        const ORBIT_RADIUS_A = 206;
+        const ORBIT_RADIUS_B = 208;
+        const AUTO_DEG_PER_SEC = 15; // 15°/s = 1 hour per second (24s per full day)
+
+        // State
+        let angleDeg = 0; // 0° = facing Sun (right), 12:00 noon
+        let isAutoRotating = false;
+        let lastFrameTime = null;
+        let isDragging = false;
+        let prevPointerDeg = 0;
+
+        // 10 distinct stars placed on the exact same circle as Sun (0°) & Moon (180°),
+        // with strictly unique angular intervals (16°,18°,19°,21°,27°,29°,30°,34°,36°,40°,42°,48°)
+        // and distinct colors so each star in Panel A maps unmistakably to Panel B.
+        const starsData = [
+          { angle: 18,  radius: ORBIT_RADIUS_A, size: 9.5, color: "#fb7185" },
+          { angle: 48,  radius: ORBIT_RADIUS_A, size: 9.0, color: "#ffffff" },
+          { angle: 69,  radius: ORBIT_RADIUS_A, size: 9.5, color: "#38bdf8" },
+          { angle: 111, radius: ORBIT_RADIUS_A, size: 9.5, color: "#fbbf24" },
+          { angle: 151, radius: ORBIT_RADIUS_A, size: 9.5, color: "#4ade80" },
+          { angle: 199, radius: ORBIT_RADIUS_A, size: 9.5, color: "#f97316" },
+          { angle: 233, radius: ORBIT_RADIUS_A, size: 9.5, color: "#c084fc" },
+          { angle: 281, radius: ORBIT_RADIUS_A, size: 9.0, color: "#fef08a" },
+          { angle: 317, radius: ORBIT_RADIUS_A, size: 9.5, color: "#2dd4bf" },
+          { angle: 344, radius: ORBIT_RADIUS_A, size: 9.5, color: "#f43f5e" }
+        ];
+
+        // DOM references
+        const svgA = document.getElementById("svg-a");
+        const observerGroup = document.getElementById("observer-group");
+        const labelEastA = document.getElementById("label-east-a");
+        const labelWestA = document.getElementById("label-west-a");
+        const timeBadgeA = document.getElementById("time-badge-a");
+        const timeTextA = document.getElementById("time-text-a");
+        const starsAGroup = document.getElementById("stars-a");
+
+        const stageB = document.getElementById("stage-b");
+        const groundVeilB = document.getElementById("ground-veil-b");
+        const orbitCircleB = document.getElementById("orbit-circle-b");
+        const zenithGuideB = document.getElementById("zenith-guide-b");
+        const starsBGroup = document.getElementById("stars-b");
+        const moonB = document.getElementById("moon-b");
+        const moonLabelB = document.getElementById("moon-label-b");
+        const sunB = document.getElementById("sun-b");
+        const sunLabelB = document.getElementById("sun-label-b");
+        const horizonLineB = document.getElementById("horizon-line-b");
+        const horizonDotW = document.getElementById("horizon-dot-w");
+        const horizonDotE = document.getElementById("horizon-dot-e");
+        const labelWestB = document.getElementById("label-west-b");
+        const labelEastB = document.getElementById("label-east-b");
+        const personB = document.getElementById("person-b");
+        const footerBInfo = document.getElementById("footer-b-info");
+
+        const headerTime = document.getElementById("header-time");
+        const headerAngle = document.getElementById("header-angle");
+        const headerSkyState = document.getElementById("header-sky-state");
+        const btnAutoRotate = document.getElementById("btn-auto-rotate");
+        const btnReset = document.getElementById("btn-reset");
+
+        const SVG_NS = "http://www.w3.org/2000/svg";
+
+        // Build star SVG elements once for both A and B
+        const starNodesB = [];
+
+        function createStarDiamondPath(cx, cy, r) {
+          const inner = r * 0.34;
+          return [
+            `M ${cx} ${cy - r}`,
+            `L ${cx + inner} ${cy - inner}`,
+            `L ${cx + r} ${cy}`,
+            `L ${cx + inner} ${cy + inner}`,
+            `L ${cx} ${cy + r}`,
+            `L ${cx - inner} ${cy + inner}`,
+            `L ${cx - r} ${cy}`,
+            `L ${cx - inner} ${cy - inner}`,
+            "Z"
+          ].join(" ");
+        }
+
+        starsData.forEach((star) => {
+          const rad = (star.angle * Math.PI) / 180;
+          const ax = CENTER + star.radius * Math.cos(rad);
+          const ay = CENTER - star.radius * Math.sin(rad);
+
+          const groupA = document.createElementNS(SVG_NS, "g");
+          const pathA = document.createElementNS(SVG_NS, "path");
+          pathA.setAttribute("d", createStarDiamondPath(ax, ay, star.size));
+          pathA.setAttribute("fill", star.color);
+          const coreA = document.createElementNS(SVG_NS, "circle");
+          coreA.setAttribute("cx", ax.toFixed(2));
+          coreA.setAttribute("cy", ay.toFixed(2));
+          coreA.setAttribute("r", "2.2");
+          coreA.setAttribute("fill", "#ffffff");
+          groupA.appendChild(pathA);
+          groupA.appendChild(coreA);
+          starsAGroup.appendChild(groupA);
+
+          const groupB = document.createElementNS(SVG_NS, "g");
+          const pathB = document.createElementNS(SVG_NS, "path");
+          pathB.setAttribute("d", createStarDiamondPath(0, 0, star.size * 1.1));
+          pathB.setAttribute("fill", star.color);
+          const coreB = document.createElementNS(SVG_NS, "circle");
+          coreB.setAttribute("cx", "0");
+          coreB.setAttribute("cy", "0");
+          coreB.setAttribute("r", "2.4");
+          coreB.setAttribute("fill", "#ffffff");
+          groupB.appendChild(pathB);
+          groupB.appendChild(coreB);
+          starsBGroup.appendChild(groupB);
+          starNodesB.push({ node: groupB, angle: star.angle });
+        });
+
+        function formatTimeFromAngle(deg) {
+          // Every 1° CCW adds 4 minutes starting from 12:00
+          const totalMinutes = Math.round(deg * 4) + 12 * 60;
+          const wrappedMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+          const hh = String(Math.floor(wrappedMinutes / 60)).padStart(2, "0");
+          const mm = String(wrappedMinutes % 60).padStart(2, "0");
+          return `${hh}:${mm}`;
+        }
+
+        function normalizeAngle360(deg) {
+          const mod = ((deg % 360) + 360) % 360;
+          return Math.round(mod);
+        }
+
+        function celestialPosInB(celestialAngleDeg, observerAngleDeg) {
+          // Relative angle delta = phi - alpha:
+          // delta = 0° => directly overhead (zenith)
+          // delta = +90° => East (LEFT in B: -x)
+          // delta = -90° => West (RIGHT in B: +x)
+          // When Earth rotates CCW in A, celestial bodies appear to move CW in B (Left -> Top -> Right)
+          const deltaRad = ((celestialAngleDeg - observerAngleDeg) * Math.PI) / 180;
+          const x = CENTER - ORBIT_RADIUS_B * Math.sin(deltaRad);
+          const y = CENTER - ORBIT_RADIUS_B * Math.cos(deltaRad);
+          const altitudeCos = Math.cos(deltaRad); // > 0 means above horizon
+          return { x, y, altitudeCos };
+        }
+
+        function render() {
+          const timeStr = formatTimeFromAngle(angleDeg);
+          const normDeg = normalizeAngle360(angleDeg);
+
+          // Update header telemetry
+          headerTime.textContent = timeStr;
+          headerAngle.textContent = `${normDeg}°`;
+
+          // Update Panel A:
+          // SVG rotate() is CW, so CCW by angleDeg uses -angleDeg
+          observerGroup.setAttribute("transform", `rotate(${-angleDeg}, ${CENTER}, ${CENTER})`);
+          // Keep text upright while their positions rotate rigidly with observerGroup
+          labelEastA.setAttribute("transform", `rotate(${angleDeg}, 362, 194)`);
+          labelWestA.setAttribute("transform", `rotate(${angleDeg}, 362, 406)`);
+          timeBadgeA.setAttribute("transform", `rotate(${angleDeg}, 441, 300)`);
+          timeTextA.textContent = timeStr;
+
+          // Update Panel B:
+          // Sun at phi = 0°, Moon at phi = 180°
+          const sunPos = celestialPosInB(0, angleDeg);
+          const moonPos = celestialPosInB(180, angleDeg);
+          const sunAboveHorizon = sunPos.altitudeCos > 0.0005;
+
+          // Toggle Day (light blue, stars hidden) vs Night (black, moon & stars visible)
+          if (sunAboveHorizon) {
+            stageB.classList.remove("is-night");
+            groundVeilB.setAttribute("fill", "rgba(15, 23, 42, 0.16)");
+            orbitCircleB.setAttribute("stroke", "rgba(15, 23, 42, 0.25)");
+            zenithGuideB.setAttribute("stroke", "rgba(15, 23, 42, 0.14)");
+            horizonLineB.setAttribute("stroke", "#0f172a");
+            horizonDotW.setAttribute("fill", "#0f172a");
+            horizonDotE.setAttribute("fill", "#0f172a");
+            labelWestB.setAttribute("fill", "#0f172a");
+            labelEastB.setAttribute("fill", "#0f172a");
+            sunLabelB.setAttribute("fill", "#0f172a");
+            moonLabelB.setAttribute("fill", "#1e293b");
+
+            personB.querySelectorAll("line").forEach((el) => el.setAttribute("stroke", "#0f172a"));
+            personB.querySelector("circle").setAttribute("fill", "#0f172a");
+
+            starsBGroup.style.display = "none";
+            headerSkyState.textContent = "白晝（太陽位於地平面上方）";
+            footerBInfo.textContent = "太陽位於地平面上方：背景淺藍、星星不可見";
+          } else {
+            stageB.classList.add("is-night");
+            groundVeilB.setAttribute("fill", "rgba(255, 255, 255, 0.04)");
+            orbitCircleB.setAttribute("stroke", "rgba(248, 250, 252, 0.22)");
+            zenithGuideB.setAttribute("stroke", "rgba(248, 250, 252, 0.12)");
+            horizonLineB.setAttribute("stroke", "#e2e8f0");
+            horizonDotW.setAttribute("fill", "#e2e8f0");
+            horizonDotE.setAttribute("fill", "#e2e8f0");
+            labelWestB.setAttribute("fill", "#f8fafc");
+            labelEastB.setAttribute("fill", "#f8fafc");
+            sunLabelB.setAttribute("fill", "#94a3b8");
+            moonLabelB.setAttribute("fill", "#e2e8f0");
+
+            personB.querySelectorAll("line").forEach((el) => el.setAttribute("stroke", "#f8fafc"));
+            personB.querySelector("circle").setAttribute("fill", "#f8fafc");
+
+            starsBGroup.style.display = "inline";
+            headerSkyState.textContent = "黑夜（太陽位於地平面下方）";
+            footerBInfo.textContent = "太陽位於地平面下方：背景黑色、月亮與星星可見";
+          }
+
+          // Position Sun and Moon on the horizon-diameter circle
+          sunB.setAttribute("transform", `translate(${sunPos.x.toFixed(2)}, ${sunPos.y.toFixed(2)})`);
+          sunB.setAttribute("opacity", sunPos.altitudeCos >= -0.0005 ? "1" : "0.24");
+
+          moonB.setAttribute("transform", `translate(${moonPos.x.toFixed(2)}, ${moonPos.y.toFixed(2)})`);
+          moonB.setAttribute("opacity", moonPos.altitudeCos >= -0.0005 ? "1" : "0.24");
+
+          // Position Stars on the circle (only visible above horizon when night)
+          if (!sunAboveHorizon) {
+            for (let i = 0; i < starNodesB.length; i++) {
+              const item = starNodesB[i];
+              const pos = celestialPosInB(item.angle, angleDeg);
+              if (pos.altitudeCos > 0) {
+                item.node.setAttribute("display", "inline");
+                item.node.setAttribute("transform", `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`);
+              } else {
+                item.node.setAttribute("display", "none");
+              }
+            }
+          }
+        }
+
+        // Convert pointer client coords to SVG viewBox coords and compute CCW angle around Earth center
+        function getPointerAngleDeg(clientX, clientY) {
+          const rect = svgA.getBoundingClientRect();
+          const scale = Math.min(rect.width / 600, rect.height / 600);
+          const offsetX = (rect.width - 600 * scale) / 2;
+          const offsetY = (rect.height - 600 * scale) / 2;
+          const svgX = (clientX - rect.left - offsetX) / scale;
+          const svgY = (clientY - rect.top - offsetY) / scale;
+          // Standard math CCW angle from +x (right)
+          return (Math.atan2(-(svgY - CENTER), svgX - CENTER) * 180) / Math.PI;
+        }
+
+        function handlePointerDown(e) {
+          // Allow dragging starting anywhere on the observer group or near the orbit
+          const target = e.target;
+          const hitObserver = target.closest && target.closest("#observer-group");
+          const pointerDeg = getPointerAngleDeg(e.clientX, e.clientY);
+
+          if (!hitObserver) {
+            // Also allow grabbing near Earth's orbital band for smooth usability
+            const rect = svgA.getBoundingClientRect();
+            const scale = Math.min(rect.width / 600, rect.height / 600);
+            const offsetX = (rect.width - 600 * scale) / 2;
+            const offsetY = (rect.height - 600 * scale) / 2;
+            const svgX = (e.clientX - rect.left - offsetX) / scale;
+            const svgY = (e.clientY - rect.top - offsetY) / scale;
+            const dist = Math.hypot(svgX - CENTER, svgY - CENTER);
+            if (dist < 45 || dist > 155) return;
+          }
+
+          isDragging = true;
+          prevPointerDeg = pointerDeg;
+          svgA.classList.add("dragging");
+          svgA.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        }
+
+        function handlePointerMove(e) {
+          if (!isDragging) return;
+          const currentDeg = getPointerAngleDeg(e.clientX, e.clientY);
+          let delta = currentDeg - prevPointerDeg;
+          if (delta > 180) delta -= 360;
+          if (delta < -180) delta += 360;
+
+          angleDeg += delta;
+          prevPointerDeg = currentDeg;
+          render();
+        }
+
+        function handlePointerUp(e) {
+          if (!isDragging) return;
+          isDragging = false;
+          svgA.classList.remove("dragging");
+          if (svgA.hasPointerCapture && svgA.hasPointerCapture(e.pointerId)) {
+            svgA.releasePointerCapture(e.pointerId);
+          }
+        }
+
+        svgA.addEventListener("pointerdown", handlePointerDown);
+        svgA.addEventListener("pointermove", handlePointerMove);
+        svgA.addEventListener("pointerup", handlePointerUp);
+        svgA.addEventListener("pointercancel", handlePointerUp);
+
+        // Keyboard accessibility on SVG A: ArrowLeft/ArrowUp = +1° CCW (+4 min), ArrowRight/ArrowDown = -1° CW (-4 min)
+        svgA.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+            e.preventDefault();
+            angleDeg += e.shiftKey ? 15 : 1;
+            render();
+          } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+            e.preventDefault();
+            angleDeg -= e.shiftKey ? 15 : 1;
+            render();
+          }
+        });
+
+        // Auto-rotation loop
+        function tick(timestamp) {
+          if (!isAutoRotating) {
+            lastFrameTime = null;
+            return;
+          }
+          if (lastFrameTime !== null && !isDragging) {
+            const dt = (timestamp - lastFrameTime) / 1000;
+            angleDeg += AUTO_DEG_PER_SEC * dt;
+            render();
+          }
+          lastFrameTime = timestamp;
+          requestAnimationFrame(tick);
+        }
+
+        btnAutoRotate.addEventListener("click", () => {
+          isAutoRotating = !isAutoRotating;
+          btnAutoRotate.setAttribute("aria-pressed", String(isAutoRotating));
+          if (isAutoRotating) {
+            lastFrameTime = null;
+            requestAnimationFrame(tick);
+          }
+        });
+
+        btnReset.addEventListener("click", () => {
+          angleDeg = 0;
+          render();
+        });
+
+        // Initial render at 12:00
+        render();
+      })();
+    </script>
+  </body>
+</html>

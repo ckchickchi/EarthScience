@@ -1,0 +1,1791 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>太陽直射緯度與日夜長短模擬</title>
+    <meta
+      name="description"
+      content="互動式地球日照與日夜長短教學模擬，可拖拉太陽與人物或輸入緯度，即時觀察地球照光面、背光面、自轉軌跡與白天時長變化。"
+    />
+    <meta property="og:title" content="太陽直射緯度與日夜長短模擬" />
+    <meta
+      property="og:description"
+      content="互動式地球日照與日夜長短教學模擬，可拖拉太陽與人物或輸入緯度，即時觀察地球照光面、背光面、自轉軌跡與白天時長變化。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-page: #f4f7fb;
+        --bg-panel: #ffffff;
+        --bg-subtle: #f8fafc;
+        --bg-stage: #eef3f9;
+        --border-hairline: #dce4ef;
+        --border-strong: #cbd5e1;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent-day: #f97316;
+        --accent-day-deep: #ea580c;
+        --accent-night: #0f172a;
+        --accent-sky: #0284c7;
+        --earth-day: #8ad4fa;
+        --earth-night: #1d4c96;
+        --sun-fill: #fef08a;
+        --sun-stroke: #eab308;
+        --tropic-red: #dc2626;
+        --focus-ring: #0284c7;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        height: 100%;
+        background-color: var(--bg-page);
+        color: var(--text-primary);
+        font-family: "Plus Jakarta Sans", "Noto Sans TC", "PingFang TC",
+          "Microsoft JhengHei", sans-serif;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Top Header Bar */
+      .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 16px 28px;
+        background-color: var(--bg-panel);
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .brand-title {
+        font-size: 1.4375rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+
+      .top-bar-subtitle {
+        font-size: 1.0625rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .btn-reset {
+        appearance: none;
+        background-color: var(--bg-subtle);
+        color: var(--text-primary);
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        padding: 9px 18px;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .btn-reset:hover {
+        background-color: #e2e8f0;
+        border-color: #94a3b8;
+      }
+
+      .btn-reset:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+      }
+
+      /* Main Workspace Split */
+      .workspace {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 430px 1fr;
+        gap: 20px;
+        padding: 20px 28px;
+        max-width: 1440px;
+        width: 100%;
+        margin: 0 auto;
+        align-items: stretch;
+      }
+
+      /* Left Control & Readout Panel */
+      .control-panel {
+        background-color: var(--bg-panel);
+        border: 1px solid var(--border-hairline);
+        border-radius: 14px;
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .section-heading {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .section-range {
+        font-size: 0.9375rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        font-family: "JetBrains Mono", monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Readout Metrics */
+      .metrics-block {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .metric-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .metric-label {
+        font-size: 1.0625rem;
+        color: var(--text-secondary);
+        font-weight: 500;
+      }
+
+      .metric-value-wrap {
+        text-align: right;
+      }
+
+      .metric-value {
+        font-family: "JetBrains Mono", "Noto Sans TC", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .metric-note {
+        font-size: 0.9375rem;
+        color: var(--text-muted);
+        margin-left: 6px;
+        font-family: "Noto Sans TC", sans-serif;
+        font-weight: 400;
+      }
+
+      .daylight-highlight {
+        margin-top: 4px;
+        padding: 14px 16px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        border-radius: 10px;
+      }
+
+      .daylight-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .daylight-number {
+        font-family: "JetBrains Mono", "Noto Sans TC", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 2.125rem;
+        font-weight: 700;
+        color: var(--accent-day-deep);
+        line-height: 1.2;
+      }
+
+      .daylight-unit {
+        font-size: 1.0625rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-left: 4px;
+      }
+
+      .day-night-bar {
+        height: 10px;
+        width: 100%;
+        border-radius: 5px;
+        background-color: var(--accent-night);
+        overflow: hidden;
+        margin-top: 10px;
+        display: flex;
+      }
+
+      .day-bar-fill {
+        height: 100%;
+        background-color: var(--accent-day);
+        transition: width 80ms linear;
+      }
+
+      .day-night-sub {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9375rem;
+        color: var(--text-muted);
+        margin-top: 8px;
+        font-family: "JetBrains Mono", "Noto Sans TC", monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Input Controls */
+      .control-group {
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .input-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .num-field-wrap {
+        position: relative;
+        flex: 1;
+        display: flex;
+        align-items: center;
+      }
+
+      .num-input {
+        width: 100%;
+        padding: 9px 30px 9px 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        font-family: "JetBrains Mono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        background-color: #ffffff;
+        transition: border-color 150ms ease;
+      }
+
+      .num-input:focus {
+        outline: none;
+        border-color: var(--focus-ring);
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+      }
+
+      .deg-suffix {
+        position: absolute;
+        right: 10px;
+        font-size: 1.0625rem;
+        color: var(--text-muted);
+        pointer-events: none;
+      }
+
+      .hemi-toggle {
+        display: inline-flex;
+        padding: 3px;
+        background-color: #eef2f6;
+        border-radius: 8px;
+        gap: 2px;
+        flex-shrink: 0;
+      }
+
+      .hemi-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        padding: 7px 12px;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, color 150ms ease;
+      }
+
+      .hemi-btn.active {
+        background-color: #ffffff;
+        color: var(--text-primary);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      .hemi-btn:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 1px;
+      }
+
+      /* Range Slider */
+      .slider-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 3px;
+        background: #e2e8f0;
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--text-primary);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+        cursor: grab;
+        transition: transform 120ms ease;
+      }
+
+      input[type="range"]::-webkit-slider-thumb:hover {
+        transform: scale(1.1);
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--text-primary);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+        cursor: grab;
+      }
+
+      .slider-ticks {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        font-family: "JetBrains Mono", monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .preset-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .preset-btn {
+        appearance: none;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        border-radius: 6px;
+        padding: 6px 11px;
+        font-family: inherit;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--text-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 140ms ease, border-color 140ms ease,
+          color 140ms ease;
+      }
+
+      .preset-btn:hover {
+        background-color: #e2e8f0;
+        color: var(--text-primary);
+      }
+
+      .preset-btn.active {
+        background-color: #e0f2fe;
+        border-color: #7dd3fc;
+        color: #0369a1;
+        font-weight: 600;
+      }
+
+      /* Legend */
+      .legend-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 12px;
+        font-size: 0.9375rem;
+        color: var(--text-secondary);
+      }
+
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        flex-shrink: 0;
+      }
+
+      .swatch-line {
+        width: 16px;
+        height: 4px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      .swatch-dashed {
+        width: 16px;
+        height: 0;
+        border-top: 2.5px dashed var(--tropic-red);
+        flex-shrink: 0;
+      }
+
+      /* Interactive Stage */
+      .stage-panel {
+        background: radial-gradient(
+          circle at 48% 50%,
+          #f8fbff 0%,
+          #eaf0f8 100%
+        );
+        border: 1px solid var(--border-hairline);
+        border-radius: 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+        min-height: 540px;
+      }
+
+      .stage-svg-wrap {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+      }
+
+      #sim-svg {
+        width: 100%;
+        height: 100%;
+        max-height: 640px;
+        display: block;
+        touch-action: none;
+        user-select: none;
+      }
+
+      .stage-footer-hint {
+        padding: 12px 18px;
+        border-top: 1px solid rgba(203, 213, 225, 0.6);
+        background-color: rgba(255, 255, 255, 0.72);
+        font-size: 0.9375rem;
+        color: var(--text-secondary);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      /* Interactive SVG cursors */
+      .draggable-sun {
+        cursor: grab;
+      }
+      .draggable-sun:active,
+      .dragging-sun .draggable-sun {
+        cursor: grabbing;
+      }
+
+      .draggable-person {
+        cursor: grab;
+      }
+      .draggable-person:active,
+      .dragging-person .draggable-person {
+        cursor: grabbing;
+      }
+
+      .drag-halo {
+        opacity: 0;
+        transition: opacity 150ms ease;
+      }
+
+      .draggable-sun:hover .drag-halo,
+      .dragging-sun .draggable-sun .drag-halo,
+      .draggable-person:hover .drag-halo,
+      .dragging-person .draggable-person .drag-halo {
+        opacity: 1;
+      }
+
+      @media (max-width: 980px) {
+        .top-bar {
+          padding: 12px 16px;
+        }
+        .top-bar-subtitle {
+          display: none;
+        }
+        .workspace {
+          grid-template-columns: 1fr;
+          padding: 14px 16px;
+          gap: 14px;
+        }
+        .stage-panel {
+          order: -1;
+          min-height: 360px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-bar">
+        <h1 class="brand-title">太陽直射緯度與日夜長短模擬</h1>
+        <span class="top-bar-subtitle"
+          >拖拉右側太陽或地球表面人物，或於左方直接輸入緯度</span
+        >
+        <button type="button" id="reset-btn" class="btn-reset">
+          重設預設值
+        </button>
+      </header>
+
+      <main class="workspace">
+        <!-- Left Control & Readout Panel -->
+        <aside class="control-panel" aria-label="參數設定與數據顯示">
+          <section class="metrics-block" aria-label="即時數據">
+            <div class="metric-row">
+              <span class="metric-label">太陽直射緯度</span>
+              <span class="metric-value-wrap">
+                <span id="readout-sun" class="metric-value">0.0°</span>
+                <span id="readout-sun-note" class="metric-note">赤道</span>
+              </span>
+            </div>
+
+            <div class="metric-row">
+              <span class="metric-label">人在的緯度</span>
+              <span class="metric-value-wrap">
+                <span id="readout-person" class="metric-value">23.5° N</span>
+                <span id="readout-person-note" class="metric-note"
+                  >北回歸線</span
+                >
+              </span>
+            </div>
+
+            <div class="daylight-highlight">
+              <div class="daylight-header">
+                <span class="metric-label">這一天白天的時長</span>
+                <div>
+                  <span id="readout-daylight" class="daylight-number">12.0</span
+                  ><span class="daylight-unit">小時</span>
+                </div>
+              </div>
+              <div class="day-night-bar" aria-hidden="true">
+                <div
+                  id="day-bar-fill"
+                  class="day-bar-fill"
+                  style="width: 50%"
+                ></div>
+              </div>
+              <div class="day-night-sub">
+                <span id="readout-day-label">白天 12.0 hr</span>
+                <span id="readout-night-label">夜晚 12.0 hr</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Sun Declination Control -->
+          <section class="control-group" aria-label="太陽直射緯度設定">
+            <div class="section-heading">
+              <label for="sun-input">太陽直射緯度</label>
+              <span class="section-range">23.5°S – 23.5°N</span>
+            </div>
+
+            <div class="input-row">
+              <div class="num-field-wrap">
+                <input
+                  id="sun-input"
+                  class="num-input"
+                  type="number"
+                  min="0"
+                  max="23.5"
+                  step="0.5"
+                  value="0"
+                  aria-label="太陽直射緯度數值"
+                />
+                <span class="deg-suffix">°</span>
+              </div>
+              <div class="hemi-toggle" role="group" aria-label="太陽直射南北半球">
+                <button
+                  type="button"
+                  id="sun-hemi-n"
+                  class="hemi-btn active"
+                  data-hemi="N"
+                >
+                  北緯 N
+                </button>
+                <button
+                  type="button"
+                  id="sun-hemi-s"
+                  class="hemi-btn"
+                  data-hemi="S"
+                >
+                  南緯 S
+                </button>
+              </div>
+            </div>
+
+            <div class="slider-wrap">
+              <input
+                id="sun-slider"
+                type="range"
+                min="-23.5"
+                max="23.5"
+                step="0.1"
+                value="0"
+                aria-label="太陽直射緯度滑桿"
+              />
+              <div class="slider-ticks">
+                <span>23.5°S</span>
+                <span>0°</span>
+                <span>23.5°N</span>
+              </div>
+            </div>
+
+            <div class="preset-row">
+              <button type="button" class="preset-btn" data-sun="-23.5">
+                冬至 23.5°S
+              </button>
+              <button type="button" class="preset-btn active" data-sun="0">
+                春/秋分 0°
+              </button>
+              <button type="button" class="preset-btn" data-sun="23.5">
+                夏至 23.5°N
+              </button>
+            </div>
+          </section>
+
+          <!-- Person Latitude Control -->
+          <section class="control-group" aria-label="人的緯度設定">
+            <div class="section-heading">
+              <label for="person-input">人在的緯度</label>
+              <span class="section-range">90°S – 90°N</span>
+            </div>
+
+            <div class="input-row">
+              <div class="num-field-wrap">
+                <input
+                  id="person-input"
+                  class="num-input"
+                  type="number"
+                  min="0"
+                  max="90"
+                  step="0.5"
+                  value="23.5"
+                  aria-label="人的緯度數值"
+                />
+                <span class="deg-suffix">°</span>
+              </div>
+              <div class="hemi-toggle" role="group" aria-label="人物所在南北半球">
+                <button
+                  type="button"
+                  id="person-hemi-n"
+                  class="hemi-btn active"
+                  data-hemi="N"
+                >
+                  北緯 N
+                </button>
+                <button
+                  type="button"
+                  id="person-hemi-s"
+                  class="hemi-btn"
+                  data-hemi="S"
+                >
+                  南緯 S
+                </button>
+              </div>
+            </div>
+
+            <div class="slider-wrap">
+              <input
+                id="person-slider"
+                type="range"
+                min="-90"
+                max="90"
+                step="0.5"
+                value="23.5"
+                aria-label="人的緯度滑桿"
+              />
+              <div class="slider-ticks">
+                <span>90°S</span>
+                <span>23.5°S</span>
+                <span>0°</span>
+                <span>23.5°N</span>
+                <span>90°N</span>
+              </div>
+            </div>
+
+            <div class="preset-row">
+              <button type="button" class="preset-btn" data-person="-90">
+                南極 90°S
+              </button>
+              <button type="button" class="preset-btn" data-person="-23.5">
+                南回歸線
+              </button>
+              <button type="button" class="preset-btn" data-person="0">
+                赤道 0°
+              </button>
+              <button type="button" class="preset-btn active" data-person="23.5">
+                北回歸線
+              </button>
+              <button type="button" class="preset-btn" data-person="66.5">
+                北極圈
+              </button>
+              <button type="button" class="preset-btn" data-person="90">
+                北極 90°N
+              </button>
+            </div>
+          </section>
+
+          <!-- Legend -->
+          <section aria-label="圖例">
+            <div class="section-heading">圖例說明</div>
+            <div class="legend-grid">
+              <div class="legend-item">
+                <span
+                  class="swatch"
+                  style="background: #8ad4fa; border: 1px solid #38bdf8"
+                ></span>
+                <span>照光面（白天）</span>
+              </div>
+              <div class="legend-item">
+                <span
+                  class="swatch"
+                  style="background: #1d4c96; border: 1px solid #1e3a8a"
+                ></span>
+                <span>背光面（夜晚）</span>
+              </div>
+              <div class="legend-item">
+                <span class="swatch-line" style="background: #000000"></span>
+                <span>自轉軸（黑直線）</span>
+              </div>
+              <div class="legend-item">
+                <span class="swatch-line" style="background: #dc2626"></span>
+                <span>赤道（紅實線）</span>
+              </div>
+              <div class="legend-item">
+                <span class="swatch-dashed"></span>
+                <span>回歸線（紅虛線）</span>
+              </div>
+              <div class="legend-item">
+                <span
+                  class="swatch"
+                  style="
+                    background: #fef08a;
+                    border: 1.5px solid #eab308;
+                    border-radius: 50%;
+                  "
+                ></span>
+                <span>太陽（可拖拉）</span>
+              </div>
+              <div class="legend-item">
+                <span class="swatch-line" style="background: #f97316"></span>
+                <span>軌跡：白天（橘色）</span>
+              </div>
+              <div class="legend-item">
+                <span class="swatch-line" style="background: #000000"></span>
+                <span>軌跡：夜晚（黑色）</span>
+              </div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- Center/Right Interactive Earth & Sun Canvas -->
+        <section class="stage-panel" aria-label="地球與太陽互動模擬畫布">
+          <div class="stage-svg-wrap">
+            <svg
+              id="sim-svg"
+              viewBox="-30 0 920 600"
+              role="img"
+              aria-label="太陽直射地球與日夜長短互動圖示"
+            >
+              <defs>
+                <!-- Clip path matching Earth circle -->
+                <clipPath id="earth-clip">
+                  <circle cx="340" cy="300" r="175" />
+                </clipPath>
+
+                <!-- Sun warm aura -->
+                <radialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="55%" stop-color="#fef08a" stop-opacity="0.7" />
+                  <stop offset="100%" stop-color="#fef08a" stop-opacity="0" />
+                </radialGradient>
+
+                <!-- Arrowhead for sunlight rays -->
+                <marker
+                  id="sun-arrow"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#eab308" />
+                </marker>
+              </defs>
+
+              <!-- Sun draggable orbital guide arc (23.5S to 23.5N) -->
+              <path
+                id="sun-track-arc"
+                fill="none"
+                stroke="#cbd5e1"
+                stroke-width="1.5"
+                stroke-dasharray="4 4"
+              />
+
+              <!-- Sunlight rays group (rotated dynamically around Earth center) -->
+              <g id="sun-rays-group"></g>
+
+              <!-- Earth sphere clipped contents -->
+              <g clip-path="url(#earth-clip)">
+                <!-- Night side (dark blue base) -->
+                <circle cx="340" cy="300" r="175" fill="#1d4c96" />
+
+                <!-- Day side (light blue semicircle rotated by -delta) -->
+                <g id="earth-day-group">
+                  <rect x="340" y="100" width="220" height="400" fill="#8ad4fa" />
+                </g>
+
+                <!-- Subtle terminator boundary line -->
+                <line
+                  id="terminator-line"
+                  x1="340"
+                  y1="125"
+                  x2="340"
+                  y2="475"
+                  stroke="#0f172a"
+                  stroke-opacity="0.28"
+                  stroke-width="1.5"
+                  stroke-dasharray="4 4"
+                />
+
+                <!-- Tropic of Cancer (23.5°N) red dashed line -->
+                <line
+                  id="tropic-north"
+                  x1="165"
+                  y1="230.2"
+                  x2="515"
+                  y2="230.2"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                  stroke-dasharray="7 5"
+                />
+
+                <!-- Equator (0°) red solid line, exact diameter length -->
+                <line
+                  id="equator-line"
+                  x1="165"
+                  y1="300"
+                  x2="515"
+                  y2="300"
+                  stroke="#dc2626"
+                  stroke-width="2.5"
+                />
+
+                <!-- Tropic of Capricorn (23.5°S) red dashed line -->
+                <line
+                  id="tropic-south"
+                  x1="165"
+                  y1="369.8"
+                  x2="515"
+                  y2="369.8"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                  stroke-dasharray="7 5"
+                />
+
+                <!-- Person rotation trajectory (Night = Black, Day = Orange) -->
+                <line
+                  id="traj-night"
+                  x1="165"
+                  y1="230.2"
+                  x2="340"
+                  y2="230.2"
+                  stroke="#000000"
+                  stroke-width="5.5"
+                  stroke-linecap="butt"
+                />
+                <line
+                  id="traj-day"
+                  x1="340"
+                  y1="230.2"
+                  x2="515"
+                  y2="230.2"
+                  stroke="#f97316"
+                  stroke-width="5.5"
+                  stroke-linecap="butt"
+                />
+                <!-- Point marker if at exact pole (90N/90S) -->
+                <circle
+                  id="traj-pole-dot"
+                  cx="340"
+                  cy="125"
+                  r="4.5"
+                  fill="#f97316"
+                  style="display: none"
+                />
+              </g>
+
+              <!-- Earth crisp outer circle border -->
+              <circle
+                cx="340"
+                cy="300"
+                r="175"
+                fill="none"
+                stroke="#0f172a"
+                stroke-width="1.75"
+              />
+
+              <!-- Subsolar point marker on Earth's surface -->
+              <g id="subsolar-marker">
+                <circle
+                  id="subsolar-dot"
+                  cx="515"
+                  cy="300"
+                  r="5"
+                  fill="#facc15"
+                  stroke="#b45309"
+                  stroke-width="1.5"
+                />
+              </g>
+
+              <!-- Black vertical rotation axis (slightly longer than diameter) -->
+              <line
+                id="rotation-axis"
+                x1="340"
+                y1="82"
+                x2="340"
+                y2="518"
+                stroke="#000000"
+                stroke-width="3"
+                stroke-linecap="round"
+              />
+
+              <!-- Axis & Latitude Reference Labels -->
+              <text
+                x="340"
+                y="66"
+                text-anchor="middle"
+                font-size="17"
+                font-weight="700"
+                fill="#0f172a"
+              >
+                北極 (90°N) · 自轉軸
+              </text>
+              <text
+                x="340"
+                y="546"
+                text-anchor="middle"
+                font-size="17"
+                font-weight="700"
+                fill="#0f172a"
+              >
+                南極 (90°S)
+              </text>
+
+              <!-- Left-side Earth latitude line labels -->
+              <g font-size="16" font-weight="700" fill="#b91c1c">
+                <line
+                  id="tick-tropic-n"
+                  x1="152"
+                  y1="230.2"
+                  x2="174"
+                  y2="230.2"
+                  stroke="#dc2626"
+                  stroke-width="1.2"
+                  stroke-dasharray="2 2"
+                />
+                <text x="144" y="235" text-anchor="end">北回歸線 23.5°N</text>
+
+                <line
+                  x1="152"
+                  y1="300"
+                  x2="162"
+                  y2="300"
+                  stroke="#dc2626"
+                  stroke-width="1.4"
+                />
+                <text x="144" y="305" text-anchor="end">赤道 0°</text>
+
+                <line
+                  id="tick-tropic-s"
+                  x1="152"
+                  y1="369.8"
+                  x2="174"
+                  y2="369.8"
+                  stroke="#dc2626"
+                  stroke-width="1.2"
+                  stroke-dasharray="2 2"
+                />
+                <text x="144" y="375" text-anchor="end">南回歸線 23.5°S</text>
+              </g>
+
+              <!-- Day / Night hemisphere callouts: above equator, completely inside Earth -->
+              <text
+                x="252"
+                y="278"
+                text-anchor="middle"
+                font-size="17"
+                font-weight="700"
+                fill="#ffffff"
+              >
+                背光面(夜)
+              </text>
+              <text
+                x="428"
+                y="278"
+                text-anchor="middle"
+                font-size="17"
+                font-weight="700"
+                fill="#1e3a8a"
+              >
+                照光面(晝)
+              </text>
+
+              <!-- Draggable Person on Earth's surface -->
+              <g
+                id="person-group"
+                class="draggable-person"
+                transform="translate(500.5, 230.2)"
+                role="slider"
+                tabindex="0"
+                aria-label="拖拉調整人的緯度"
+                aria-valuemin="-90"
+                aria-valuemax="90"
+                aria-valuenow="23.5"
+              >
+                <!-- Generous invisible hit area for effortless drag -->
+                <circle cx="0" cy="-16" r="30" fill="transparent" />
+                <circle
+                  class="drag-halo"
+                  cx="0"
+                  cy="-16"
+                  r="22"
+                  fill="rgba(249, 115, 22, 0.16)"
+                  stroke="#f97316"
+                  stroke-width="1.5"
+                  stroke-dasharray="3 2"
+                />
+                <!-- Stick / Vector Person standing radially on Earth surface -->
+                <g id="person-figure">
+                  <!-- Legs -->
+                  <line
+                    x1="0"
+                    y1="-10"
+                    x2="-5"
+                    y2="0"
+                    stroke="#0f172a"
+                    stroke-width="2.8"
+                    stroke-linecap="round"
+                  />
+                  <line
+                    x1="0"
+                    y1="-10"
+                    x2="5"
+                    y2="0"
+                    stroke="#0f172a"
+                    stroke-width="2.8"
+                    stroke-linecap="round"
+                  />
+                  <!-- Torso -->
+                  <line
+                    x1="0"
+                    y1="-22"
+                    x2="0"
+                    y2="-10"
+                    stroke="#0f172a"
+                    stroke-width="3.2"
+                    stroke-linecap="round"
+                  />
+                  <!-- Arms -->
+                  <line
+                    x1="-7"
+                    y1="-16"
+                    x2="7"
+                    y2="-16"
+                    stroke="#0f172a"
+                    stroke-width="2.6"
+                    stroke-linecap="round"
+                  />
+                  <!-- Head -->
+                  <circle
+                    cx="0"
+                    cy="-27"
+                    r="5"
+                    fill="#f97316"
+                    stroke="#0f172a"
+                    stroke-width="2"
+                  />
+                </g>
+              </g>
+
+              <!-- Person live badge label next to person -->
+              <g id="person-label-group" style="pointer-events: none">
+                <text
+                  id="person-svg-label"
+                  x="538"
+                  y="224"
+                  font-size="16"
+                  font-weight="700"
+                  fill="#0f172a"
+                >
+                  人 (23.5°N)
+                </text>
+              </g>
+
+              <!-- Draggable Sun on the Right -->
+              <g
+                id="sun-group"
+                class="draggable-sun"
+                transform="translate(695, 300)"
+                role="slider"
+                tabindex="0"
+                aria-label="拖拉調整太陽直射緯度"
+                aria-valuemin="-23.5"
+                aria-valuemax="23.5"
+                aria-valuenow="0"
+              >
+                <circle cx="0" cy="0" r="68" fill="url(#sun-glow)" />
+                <circle
+                  class="drag-halo"
+                  cx="0"
+                  cy="0"
+                  r="52"
+                  fill="none"
+                  stroke="#eab308"
+                  stroke-width="2"
+                  stroke-dasharray="4 3"
+                />
+                <!-- Sun circle (light yellow) -->
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="40"
+                  fill="#fef08a"
+                  stroke="#eab308"
+                  stroke-width="2.5"
+                />
+                <text
+                  x="0"
+                  y="6"
+                  text-anchor="middle"
+                  font-size="18"
+                  font-weight="700"
+                  fill="#854d0e"
+                >
+                  太陽
+                </text>
+                <text
+                  id="sun-svg-label"
+                  x="0"
+                  y="64"
+                  text-anchor="middle"
+                  font-size="15"
+                  font-weight="700"
+                  fill="#854d0e"
+                >
+                  直射 0.0°（上下拖拉）
+                </text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="stage-footer-hint">
+            <span id="stage-status-note"
+              >目前設定：太陽直射赤道 (0°)，全球各地晝夜平分，皆為 12.0 小時。</span
+            >
+            <span>自轉軌跡中，橘色線段代表白天，黑色線段代表夜晚</span>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        // Geometry constants matching SVG viewBox (860 x 600)
+        const CX = 340;
+        const CY = 300;
+        const R = 175;
+        const D_SUN = 355;
+        const MAX_DECL = 23.5;
+        const MAX_LAT = 90;
+        const DEG2RAD = Math.PI / 180;
+        const RAD2DEG = 180 / Math.PI;
+
+        // Application state (defaults per specification)
+        const state = {
+          sunLat: 0, // -23.5 to +23.5
+          personLat: 23.5, // -90 to +90
+        };
+
+        // DOM references
+        const svg = document.getElementById("sim-svg");
+        const earthDayGroup = document.getElementById("earth-day-group");
+        const terminatorLine = document.getElementById("terminator-line");
+        const sunTrackArc = document.getElementById("sun-track-arc");
+        const sunRaysGroup = document.getElementById("sun-rays-group");
+        const subsolarDot = document.getElementById("subsolar-dot");
+        const sunGroup = document.getElementById("sun-group");
+        const sunSvgLabel = document.getElementById("sun-svg-label");
+
+        const trajNight = document.getElementById("traj-night");
+        const trajDay = document.getElementById("traj-day");
+        const trajPoleDot = document.getElementById("traj-pole-dot");
+        const personGroup = document.getElementById("person-group");
+        const personSvgLabel = document.getElementById("person-svg-label");
+
+        // Left panel elements
+        const readoutSun = document.getElementById("readout-sun");
+        const readoutSunNote = document.getElementById("readout-sun-note");
+        const readoutPerson = document.getElementById("readout-person");
+        const readoutPersonNote = document.getElementById(
+          "readout-person-note"
+        );
+        const readoutDaylight = document.getElementById("readout-daylight");
+        const dayBarFill = document.getElementById("day-bar-fill");
+        const readoutDayLabel = document.getElementById("readout-day-label");
+        const readoutNightLabel = document.getElementById(
+          "readout-night-label"
+        );
+        const stageStatusNote = document.getElementById("stage-status-note");
+
+        const sunInput = document.getElementById("sun-input");
+        const sunSlider = document.getElementById("sun-slider");
+        const sunHemiN = document.getElementById("sun-hemi-n");
+        const sunHemiS = document.getElementById("sun-hemi-s");
+
+        const personInput = document.getElementById("person-input");
+        const personSlider = document.getElementById("person-slider");
+        const personHemiN = document.getElementById("person-hemi-n");
+        const personHemiS = document.getElementById("person-hemi-s");
+
+        const resetBtn = document.getElementById("reset-btn");
+        const sunPresets = document.querySelectorAll("[data-sun]");
+        const personPresets = document.querySelectorAll("[data-person]");
+
+        // Helper: clamp & round
+        function clamp(val, min, max) {
+          return Math.max(min, Math.min(max, val));
+        }
+
+        function round1(val) {
+          return Math.round(val * 10) / 10;
+        }
+
+        function formatLat(lat) {
+          const r = round1(lat);
+          if (Math.abs(r) < 0.05) return "0.0°";
+          const absVal = Math.abs(r).toFixed(1);
+          return r > 0 ? absVal + "° N" : absVal + "° S";
+        }
+
+        function describeSunLat(lat) {
+          if (Math.abs(lat) < 0.05) return "赤道（春/秋分）";
+          if (Math.abs(lat - 23.5) < 0.05) return "北回歸線（夏至）";
+          if (Math.abs(lat + 23.5) < 0.05) return "南回歸線（冬至）";
+          return lat > 0 ? "北半球" : "南半球";
+        }
+
+        function describePersonLat(lat) {
+          if (Math.abs(lat) < 0.05) return "赤道";
+          if (Math.abs(lat - 23.5) < 0.05) return "北回歸線";
+          if (Math.abs(lat + 23.5) < 0.05) return "南回歸線";
+          if (Math.abs(lat - 66.5) < 0.05) return "北極圈";
+          if (Math.abs(lat + 66.5) < 0.05) return "南極圈";
+          if (Math.abs(lat - 90) < 0.05) return "北極";
+          if (Math.abs(lat + 90) < 0.05) return "南極";
+          return lat > 0 ? "北半球" : "南半球";
+        }
+
+        // Exact spherical astronomy daylight duration in hours [0, 24]
+        function computeDaylightHours(phiDeg, deltaDeg) {
+          const phi = phiDeg * DEG2RAD;
+          const delta = deltaDeg * DEG2RAD;
+          const cosPhi = Math.cos(phi);
+          const sinPhi = Math.sin(phi);
+
+          // Pole edge case
+          if (Math.abs(cosPhi) < 1e-7) {
+            if (Math.abs(deltaDeg) < 1e-6) return 12.0;
+            return sinPhi * Math.sin(delta) > 0 ? 24.0 : 0.0;
+          }
+
+          const cosH0 = -Math.tan(phi) * Math.tan(delta);
+          if (cosH0 <= -1) return 24.0;
+          if (cosH0 >= 1) return 0.0;
+          const h0 = Math.acos(cosH0);
+          return (24 / Math.PI) * h0;
+        }
+
+        // Draw static Sun guide arc (from 23.5°S to 23.5°N)
+        function initSunTrackArc() {
+          const topRad = MAX_DECL * DEG2RAD;
+          const botRad = -MAX_DECL * DEG2RAD;
+          const x1 = CX + D_SUN * Math.cos(topRad);
+          const y1 = CY - D_SUN * Math.sin(topRad);
+          const x2 = CX + D_SUN * Math.cos(botRad);
+          const y2 = CY - D_SUN * Math.sin(botRad);
+          sunTrackArc.setAttribute(
+            "d",
+            `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${D_SUN} ${D_SUN} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`
+          );
+        }
+
+        // Draw static tropics & equator exact chord coordinates
+        function initLatitudeLines() {
+          const tropRad = 23.5 * DEG2RAD;
+          const dy = R * Math.sin(tropRad);
+          const dx = R * Math.cos(tropRad);
+
+          const tropN = document.getElementById("tropic-north");
+          tropN.setAttribute("x1", (CX - dx).toFixed(2));
+          tropN.setAttribute("x2", (CX + dx).toFixed(2));
+          tropN.setAttribute("y1", (CY - dy).toFixed(2));
+          tropN.setAttribute("y2", (CY - dy).toFixed(2));
+
+          const tropS = document.getElementById("tropic-south");
+          tropS.setAttribute("x1", (CX - dx).toFixed(2));
+          tropS.setAttribute("x2", (CX + dx).toFixed(2));
+          tropS.setAttribute("y1", (CY + dy).toFixed(2));
+          tropS.setAttribute("y2", (CY + dy).toFixed(2));
+
+          const tickN = document.getElementById("tick-tropic-n");
+          tickN.setAttribute("x2", (CX - dx).toFixed(2));
+          tickN.setAttribute("y1", (CY - dy).toFixed(2));
+          tickN.setAttribute("y2", (CY - dy).toFixed(2));
+
+          const tickS = document.getElementById("tick-tropic-s");
+          tickS.setAttribute("x2", (CX - dx).toFixed(2));
+          tickS.setAttribute("y1", (CY + dy).toFixed(2));
+          tickS.setAttribute("y2", (CY + dy).toFixed(2));
+        }
+
+        // Build parallel sunlight rays inside sunRaysGroup
+        function initSunRays() {
+          const offsets = [-110, -55, 0, 55, 110];
+          sunRaysGroup.innerHTML = "";
+          offsets.forEach((offsetY) => {
+            const line = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "line"
+            );
+            const isCenter = offsetY === 0;
+            line.setAttribute("x1", String(CX + D_SUN - 52));
+            line.setAttribute("y1", String(CY + offsetY));
+            line.setAttribute("x2", String(CX + R + 16));
+            line.setAttribute("y2", String(CY + offsetY));
+            line.setAttribute("stroke", isCenter ? "#d97706" : "#eab308");
+            line.setAttribute("stroke-width", isCenter ? "2.2" : "1.5");
+            line.setAttribute("stroke-opacity", isCenter ? "0.85" : "0.55");
+            if (!isCenter) {
+              line.setAttribute("stroke-dasharray", "6 4");
+            }
+            line.setAttribute("marker-end", "url(#sun-arrow)");
+            sunRaysGroup.appendChild(line);
+          });
+        }
+
+        // Master render function
+        function render() {
+          const delta = state.sunLat;
+          const phi = state.personLat;
+          const deltaRad = delta * DEG2RAD;
+          const phiRad = phi * DEG2RAD;
+
+          // 1. Rotate Earth's illuminated side & terminator & rays by -delta
+          earthDayGroup.setAttribute(
+            "transform",
+            `rotate(${-delta} ${CX} ${CY})`
+          );
+          terminatorLine.setAttribute(
+            "transform",
+            `rotate(${-delta} ${CX} ${CY})`
+          );
+          sunRaysGroup.setAttribute(
+            "transform",
+            `rotate(${-delta} ${CX} ${CY})`
+          );
+
+          // 2. Position Sun along D_SUN arc
+          const sx = CX + D_SUN * Math.cos(deltaRad);
+          const sy = CY - D_SUN * Math.sin(deltaRad);
+          sunGroup.setAttribute(
+            "transform",
+            `translate(${sx.toFixed(2)}, ${sy.toFixed(2)})`
+          );
+          sunGroup.setAttribute("aria-valuenow", delta.toFixed(1));
+          sunSvgLabel.textContent = `直射 ${formatLat(delta)}（上下拖拉）`;
+
+          // Subsolar point on Earth's surface
+          const subX = CX + R * Math.cos(deltaRad);
+          const subY = CY - R * Math.sin(deltaRad);
+          subsolarDot.setAttribute("cx", subX.toFixed(2));
+          subsolarDot.setAttribute("cy", subY.toFixed(2));
+
+          // 3. Person trajectory (horizontal line at latitude phi)
+          const cosPhi = Math.cos(phiRad);
+          const sinPhi = Math.sin(phiRad);
+          const yP = CY - R * sinPhi;
+          const xLeft = CX - R * cosPhi;
+          const xRight = CX + R * cosPhi;
+
+          if (Math.abs(cosPhi) < 1e-4) {
+            // Exact North or South Pole
+            trajNight.style.display = "none";
+            trajDay.style.display = "none";
+            trajPoleDot.style.display = "block";
+            trajPoleDot.setAttribute("cx", CX.toFixed(2));
+            trajPoleDot.setAttribute("cy", yP.toFixed(2));
+            const isPolarDay =
+              Math.abs(delta) < 1e-5 ? true : sinPhi * Math.sin(deltaRad) > 0;
+            trajPoleDot.setAttribute(
+              "fill",
+              isPolarDay ? "#f97316" : "#000000"
+            );
+          } else {
+            trajPoleDot.style.display = "none";
+            const xTerm = CX - R * sinPhi * Math.tan(deltaRad);
+            const xSplit = clamp(xTerm, xLeft, xRight);
+
+            if (xSplit > xLeft + 0.4) {
+              trajNight.style.display = "block";
+              trajNight.setAttribute("x1", xLeft.toFixed(2));
+              trajNight.setAttribute("y1", yP.toFixed(2));
+              trajNight.setAttribute("x2", xSplit.toFixed(2));
+              trajNight.setAttribute("y2", yP.toFixed(2));
+            } else {
+              trajNight.style.display = "none";
+            }
+
+            if (xRight > xSplit + 0.4) {
+              trajDay.style.display = "block";
+              trajDay.setAttribute("x1", xSplit.toFixed(2));
+              trajDay.setAttribute("y1", yP.toFixed(2));
+              trajDay.setAttribute("x2", xRight.toFixed(2));
+              trajDay.setAttribute("y2", yP.toFixed(2));
+            } else {
+              trajDay.style.display = "none";
+            }
+          }
+
+          // 4. Position Person standing radially on Earth's surface
+          const px = CX + R * cosPhi;
+          const py = yP;
+          const standAngle = 90 - phi;
+          personGroup.setAttribute(
+            "transform",
+            `translate(${px.toFixed(2)}, ${py.toFixed(2)}) rotate(${standAngle.toFixed(2)})`
+          );
+          personGroup.setAttribute("aria-valuenow", phi.toFixed(1));
+
+          // Position person SVG label neatly outward from Earth
+          const labelDist = R + 42;
+          const lx = Math.max(CX + 26, CX + labelDist * cosPhi);
+          const ly = CY - labelDist * sinPhi;
+          personSvgLabel.setAttribute("x", lx.toFixed(1));
+          personSvgLabel.setAttribute("y", (ly + 5).toFixed(1));
+          personSvgLabel.setAttribute("text-anchor", "start");
+          personSvgLabel.textContent = `人 (${formatLat(phi)})`;
+
+          // 5. Daylight calculation & left-panel readouts
+          const daylight = computeDaylightHours(phi, delta);
+          const dayRounded = Number(daylight.toFixed(1));
+          const nightRounded = Number((24 - dayRounded).toFixed(1));
+          const dayPct = (daylight / 24) * 100;
+
+          readoutSun.textContent = formatLat(delta);
+          readoutSunNote.textContent = describeSunLat(delta);
+          readoutPerson.textContent = formatLat(phi);
+          readoutPersonNote.textContent = describePersonLat(phi);
+
+          readoutDaylight.textContent = dayRounded.toFixed(1);
+          dayBarFill.style.width = `${dayPct.toFixed(2)}%`;
+          readoutDayLabel.textContent = `白天 ${dayRounded.toFixed(1)} hr`;
+          readoutNightLabel.textContent = `夜晚 ${nightRounded.toFixed(1)} hr`;
+
+          // Contextual summary line in stage footer
+          let phenomenon = "";
+          if (dayRounded >= 23.95) {
+            phenomenon = "（永晝現象：全天 24.0 小時皆在照光面）";
+          } else if (dayRounded <= 0.05) {
+            phenomenon = "（永夜現象：全天 24.0 小時皆在背光面）";
+          } else if (Math.abs(dayRounded - 12.0) < 0.05) {
+            phenomenon = "（晝夜平分：白天與夜晚各 12.0 小時）";
+          } else if (dayRounded > 12.0) {
+            phenomenon = `（晝長夜短：白天 ${dayRounded.toFixed(1)} 小時）`;
+          } else {
+            phenomenon = `（晝短夜長：白天 ${dayRounded.toFixed(1)} 小時）`;
+          }
+          stageStatusNote.textContent = `太陽直射 ${formatLat(delta)} · 人在 ${formatLat(phi)} ${phenomenon}`;
+
+          // 6. Sync left-panel controls
+          syncInputs();
+        }
+
+        function syncInputs() {
+          // Sun controls
+          if (document.activeElement !== sunInput) {
+            sunInput.value = Math.abs(round1(state.sunLat)).toString();
+          }
+          sunSlider.value = state.sunLat.toFixed(1);
+          const sunIsSouth = state.sunLat < -0.05;
+          sunHemiN.classList.toggle("active", !sunIsSouth);
+          sunHemiS.classList.toggle("active", sunIsSouth);
+
+          sunPresets.forEach((btn) => {
+            const v = parseFloat(btn.getAttribute("data-sun"));
+            btn.classList.toggle("active", Math.abs(state.sunLat - v) < 0.05);
+          });
+
+          // Person controls
+          if (document.activeElement !== personInput) {
+            personInput.value = Math.abs(round1(state.personLat)).toString();
+          }
+          personSlider.value = state.personLat.toFixed(1);
+          const personIsSouth = state.personLat < -0.05;
+          personHemiN.classList.toggle("active", !personIsSouth);
+          personHemiS.classList.toggle("active", personIsSouth);
+
+          personPresets.forEach((btn) => {
+            const v = parseFloat(btn.getAttribute("data-person"));
+            btn.classList.toggle(
+              "active",
+              Math.abs(state.personLat - v) < 0.05
+            );
+          });
+        }
+
+        // State setters with strict clamping
+        function setSunLat(val) {
+          state.sunLat = clamp(val, -MAX_DECL, MAX_DECL);
+          render();
+        }
+
+        function setPersonLat(val) {
+          state.personLat = clamp(val, -MAX_LAT, MAX_LAT);
+          render();
+        }
+
+        // SVG Pointer conversion
+        function clientToSvg(clientX, clientY) {
+          const pt = svg.createSVGPoint();
+          pt.x = clientX;
+          pt.y = clientY;
+          const ctm = svg.getScreenCTM();
+          if (!ctm) return { x: CX, y: CY };
+          return pt.matrixTransform(ctm.inverse());
+        }
+
+        // Pointer dragging logic for Sun and Person
+        let activeDrag = null; // "sun" | "person" | null
+
+        sunGroup.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          activeDrag = "sun";
+          svg.classList.add("dragging-sun");
+          sunGroup.setPointerCapture(e.pointerId);
+          updateSunFromPointer(e.clientX, e.clientY);
+        });
+
+        personGroup.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          activeDrag = "person";
+          svg.classList.add("dragging-person");
+          personGroup.setPointerCapture(e.pointerId);
+          updatePersonFromPointer(e.clientX, e.clientY);
+        });
+
+        function updateSunFromPointer(clientX, clientY) {
+          const pt = clientToSvg(clientX, clientY);
+          const dx = Math.max(10, pt.x - CX);
+          const dy = CY - pt.y;
+          const angleDeg = Math.atan2(dy, dx) * RAD2DEG;
+          setSunLat(round1(clamp(angleDeg, -MAX_DECL, MAX_DECL)));
+        }
+
+        function updatePersonFromPointer(clientX, clientY) {
+          const pt = clientToSvg(clientX, clientY);
+          const sinPhi = clamp((CY - pt.y) / R, -1, 1);
+          const latDeg = Math.asin(sinPhi) * RAD2DEG;
+          setPersonLat(round1(clamp(latDeg, -MAX_LAT, MAX_LAT)));
+        }
+
+        window.addEventListener("pointermove", (e) => {
+          if (!activeDrag) return;
+          if (activeDrag === "sun") {
+            updateSunFromPointer(e.clientX, e.clientY);
+          } else if (activeDrag === "person") {
+            updatePersonFromPointer(e.clientX, e.clientY);
+          }
+        });
+
+        function endDrag() {
+          if (!activeDrag) return;
+          activeDrag = null;
+          svg.classList.remove("dragging-sun", "dragging-person");
+        }
+
+        window.addEventListener("pointerup", endDrag);
+        window.addEventListener("pointercancel", endDrag);
+
+        // Keyboard accessibility on SVG draggable sliders
+        sunGroup.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+            e.preventDefault();
+            setSunLat(round1(state.sunLat + 0.5));
+          } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            setSunLat(round1(state.sunLat - 0.5));
+          }
+        });
+
+        personGroup.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+            e.preventDefault();
+            setPersonLat(round1(state.personLat + 1));
+          } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            setPersonLat(round1(state.personLat - 1));
+          }
+        });
+
+        // Left-panel input handlers: Sun
+        sunSlider.addEventListener("input", () => {
+          setSunLat(parseFloat(sunSlider.value));
+        });
+
+        function applySunInput(clampField) {
+          const raw = parseFloat(sunInput.value);
+          if (Number.isNaN(raw)) {
+            if (clampField) {
+              sunInput.value = Math.abs(round1(state.sunLat)).toString();
+            }
+            return;
+          }
+          let sign = state.sunLat < -0.05 ? -1 : 1;
+          let mag = Math.abs(raw);
+          if (raw < 0) sign = -1;
+          mag = clamp(mag, 0, MAX_DECL);
+          if (clampField) {
+            sunInput.value = round1(mag).toString();
+          }
+          setSunLat(mag === 0 ? 0 : sign * mag);
+        }
+
+        sunInput.addEventListener("input", () => applySunInput(false));
+        sunInput.addEventListener("change", () => applySunInput(true));
+        sunInput.addEventListener("blur", () => applySunInput(true));
+
+        sunHemiN.addEventListener("click", () => {
+          setSunLat(Math.abs(state.sunLat));
+        });
+        sunHemiS.addEventListener("click", () => {
+          const mag = Math.abs(state.sunLat);
+          setSunLat(mag === 0 ? -0.5 : -mag);
+        });
+
+        sunPresets.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            setSunLat(parseFloat(btn.getAttribute("data-sun")));
+          });
+        });
+
+        // Left-panel input handlers: Person
+        personSlider.addEventListener("input", () => {
+          setPersonLat(parseFloat(personSlider.value));
+        });
+
+        function applyPersonInput(clampField) {
+          const raw = parseFloat(personInput.value);
+          if (Number.isNaN(raw)) {
+            if (clampField) {
+              personInput.value = Math.abs(round1(state.personLat)).toString();
+            }
+            return;
+          }
+          let sign = state.personLat < -0.05 ? -1 : 1;
+          let mag = Math.abs(raw);
+          if (raw < 0) sign = -1;
+          mag = clamp(mag, 0, MAX_LAT);
+          if (clampField) {
+            personInput.value = round1(mag).toString();
+          }
+          setPersonLat(mag === 0 ? 0 : sign * mag);
+        }
+
+        personInput.addEventListener("input", () => applyPersonInput(false));
+        personInput.addEventListener("change", () => applyPersonInput(true));
+        personInput.addEventListener("blur", () => applyPersonInput(true));
+
+        personHemiN.addEventListener("click", () => {
+          setPersonLat(Math.abs(state.personLat));
+        });
+        personHemiS.addEventListener("click", () => {
+          const mag = Math.abs(state.personLat);
+          setPersonLat(mag === 0 ? -1 : -mag);
+        });
+
+        personPresets.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            setPersonLat(parseFloat(btn.getAttribute("data-person")));
+          });
+        });
+
+        // Reset button
+        resetBtn.addEventListener("click", () => {
+          state.sunLat = 0;
+          state.personLat = 23.5;
+          sunInput.blur();
+          personInput.blur();
+          render();
+        });
+
+        // Initialize static geometry & initial render
+        initSunTrackArc();
+        initLatitudeLines();
+        initSunRays();
+        render();
+      })();
+    </script>
+  </body>
+</html>
