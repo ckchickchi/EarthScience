@@ -699,7 +699,7 @@
           <div class="section-heading">
             <span class="section-label">向量實際比例與分量</span>
             <span class="mono-value" style="font-size: 12px; color: var(--text-muted)">
-              F₀ = 2mΩv₀
+              F₀ = 2mv₀Ω
             </span>
           </div>
           <div class="vector-list" id="vectorList"></div>
@@ -2046,7 +2046,7 @@
               html = `
                 <p>東西向風恆垂直自轉軸，圓盤上的總科氏力大小維持 1.00 F₀，再依緯度拆解到<strong>地平面（水平）</strong>與<strong>天頂（垂直）</strong>。</p>
                 <p>此處水平分量使風往${hemi}偏轉。</p>
-                <span class="formula-line">F水平 = F₀·|sin φ|，F垂直 = F₀·cos φ</span>
+                <span class="formula-line">F水平 = F₀·|sin φ| = 2mv₀Ω|sin φ|<br>F垂直 = F₀·cos φ</span>
               `;
             }
           } else {
@@ -2067,7 +2067,7 @@
               html = `
                 <p>南北向風沿地平面切線吹拂，只有<strong>垂直自轉軸（在圓盤內進出）</strong>的分量會產生科氏力；平行自轉軸的分量不生科氏力。</p>
                 <p>科氏力方向純水平，使氣流在${hemi}。</p>
-                <span class="formula-line">Fc = 2mΩ·(v₀·|sin φ|)</span>
+                <span class="formula-line">Fc = 2mΩ·(v₀·|sin φ| = 2mv₀Ω|sin φ|)</span>
               `;
             }
           }
