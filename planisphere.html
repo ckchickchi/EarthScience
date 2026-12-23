@@ -1,0 +1,2278 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="color">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>全緯度星座盤模擬器</title>
+    <meta
+      name="description"
+      content="可自由調整全球緯度（90°N 至 90°S）的互動式極方位等距投影星座盤，內建真實亮星表、88 個 IAU 星座連線、黃道與天球赤道、等仰角線與方位線，支援黑白與彩色顯示及拖曳旋轉模擬周日運動。"
+    />
+    <meta property="og:title" content="全緯度星座盤模擬器" />
+    <meta
+      property="og:description"
+      content="全球緯度互動式極方位等距投影星座盤，真實星表與球面幾何即時運算。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg: #070a10;
+        --panel: #0d121c;
+        --panel-subtle: #131a27;
+        --border: #1e283b;
+        --border-strong: #2d3a52;
+        --text: #e6ecf5;
+        --text-muted: #8b9bb4;
+        --text-dim: #60708a;
+        --accent: #38bdf8;
+        --accent-soft: rgba(56, 189, 248, 0.14);
+        --accent-text: #06131f;
+        --btn-bg: #151e2e;
+        --btn-hover: #1d283d;
+        --active-bg: #e6ecf5;
+        --active-text: #070a10;
+        --input-bg: #0a0f18;
+        --focus: #38bdf8;
+        --range-track: #243047;
+        --range-thumb: #38bdf8;
+        --check-border: #3c4d6b;
+        --check-fill: #38bdf8;
+        --check-mark: #06131f;
+      }
+
+      html[data-theme="mono"] {
+        --bg: #ffffff;
+        --panel: #ffffff;
+        --panel-subtle: #ffffff;
+        --border: #000000;
+        --border-strong: #000000;
+        --text: #000000;
+        --text-muted: #000000;
+        --text-dim: #000000;
+        --accent: #000000;
+        --accent-soft: #ffffff;
+        --accent-text: #ffffff;
+        --btn-bg: #ffffff;
+        --btn-hover: #f2f2f2;
+        --active-bg: #000000;
+        --active-text: #ffffff;
+        --input-bg: #ffffff;
+        --focus: #000000;
+        --range-track: #000000;
+        --range-thumb: #000000;
+        --check-border: #000000;
+        --check-fill: #000000;
+        --check-mark: #ffffff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Noto Sans TC", "PingFang TC", "Hiragino Sans GB", "Microsoft JhengHei",
+          "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+        font-size: 14px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .mono-num {
+        font-family: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+          Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+      .app-shell {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        min-height: 100vh;
+        overflow: hidden;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 0 20px;
+        height: 48px;
+        flex-shrink: 0;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .topbar-readout {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .topbar-readout .sep {
+        opacity: 0.45;
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .workspace {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .sidebar {
+        width: 318px;
+        flex-shrink: 0;
+        background: var(--panel);
+        border-right: 1px solid var(--border);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .section {
+        padding: 16px 18px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .section:last-child {
+        border-bottom: none;
+      }
+
+      .section-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 10px;
+        gap: 8px;
+      }
+
+      .section-title {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .section-meta {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      /* Segmented control */
+      .segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border: 1px solid var(--border-strong);
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--input-bg);
+      }
+
+      .segmented-4 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+
+      .segmented-4 .seg-btn {
+        padding: 6px 4px;
+        font-size: 12px;
+      }
+
+      .mag-row.dim {
+        opacity: 0.35;
+      }
+
+      .seg-btn {
+        border: none;
+        background: transparent;
+        padding: 7px 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        color: var(--text-muted);
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .seg-btn + .seg-btn {
+        border-left: 1px solid var(--border-strong);
+      }
+
+      .seg-btn:hover:not(.active) {
+        background: var(--btn-hover);
+        color: var(--text);
+      }
+
+      .seg-btn.active {
+        background: var(--active-bg);
+        color: var(--active-text);
+      }
+
+      /* Latitude control */
+      .lat-display-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+
+      .lat-value {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+      }
+
+      .lat-unit {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-left: 3px;
+        font-weight: 500;
+      }
+
+      .lat-input-wrap {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .num-input {
+        width: 72px;
+        background: var(--input-bg);
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        padding: 4px 6px;
+        font-size: 12.5px;
+        text-align: right;
+      }
+
+      .slider-wrap {
+        margin: 8px 0 4px;
+      }
+
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 4px;
+        background: var(--range-track);
+        border-radius: 2px;
+        cursor: pointer;
+      }
+
+      html[data-theme="mono"] input[type="range"] {
+        height: 2px;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--range-thumb);
+        border: 2px solid var(--bg);
+        cursor: grab;
+      }
+
+      html[data-theme="mono"] input[type="range"]::-webkit-slider-thumb {
+        background: #000000;
+        border: 2px solid #ffffff;
+        box-shadow: 0 0 0 1px #000000;
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--range-thumb);
+        border: 2px solid var(--bg);
+        cursor: grab;
+      }
+
+      .slider-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--text-dim);
+        margin-top: 4px;
+      }
+
+      .preset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .btn {
+        background: var(--btn-bg);
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        padding: 6px 8px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .btn:hover {
+        background: var(--btn-hover);
+      }
+
+      .btn.active {
+        background: var(--active-bg);
+        color: var(--active-text);
+        border-color: var(--active-bg);
+      }
+
+      .btn-sm {
+        padding: 5px 10px;
+        font-size: 12px;
+      }
+
+      .btn-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+      }
+
+      .btn-row .btn {
+        flex: 1;
+      }
+
+      /* Date & time inputs */
+      .dt-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 0.9fr;
+        gap: 6px;
+      }
+
+      .field-label {
+        display: block;
+        font-size: 11px;
+        color: var(--text-muted);
+        margin-bottom: 3px;
+      }
+
+      .dt-input {
+        width: 100%;
+        background: var(--input-bg);
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        padding: 6px 7px;
+        font-size: 12.5px;
+      }
+
+      html[data-theme="color"] .dt-input::-webkit-calendar-picker-indicator {
+        filter: invert(0.85);
+        cursor: pointer;
+      }
+
+      /* Checkboxes */
+      .toggle-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .toggle-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        cursor: pointer;
+        user-select: none;
+        padding: 2px 0;
+      }
+
+      .toggle-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .toggle-item input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border: 1.5px solid var(--check-border);
+        border-radius: 3px;
+        background: var(--input-bg);
+        cursor: pointer;
+        position: relative;
+        flex-shrink: 0;
+      }
+
+      .toggle-item input[type="checkbox"]:checked {
+        background: var(--check-fill);
+        border-color: var(--check-fill);
+      }
+
+      .toggle-item input[type="checkbox"]:checked::after {
+        content: "";
+        position: absolute;
+        left: 4.5px;
+        top: 1.5px;
+        width: 4px;
+        height: 8px;
+        border: solid var(--check-mark);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+
+      .toggle-text {
+        font-size: 13px;
+      }
+
+      .toggle-count {
+        font-size: 11px;
+        color: var(--text-dim);
+      }
+
+      /* Legend */
+      .mag-legend {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px 10px;
+      }
+
+      .mag-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+
+      .mag-dot-box {
+        width: 14px;
+        height: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .mag-dot {
+        border-radius: 50%;
+        background: var(--text);
+      }
+
+      .bv-bar-wrap {
+        margin-top: 12px;
+      }
+
+      html[data-theme="mono"] .bv-bar-wrap {
+        display: none;
+      }
+
+      .bv-bar {
+        height: 6px;
+        border-radius: 3px;
+        background: linear-gradient(
+          90deg,
+          #9bb8ff 0%,
+          #cad8ff 18%,
+          #f8f9ff 36%,
+          #fff2d6 56%,
+          #ffd2a1 76%,
+          #ff9d6e 100%
+        );
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+
+      .bv-labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10.5px;
+        color: var(--text-dim);
+        margin-top: 4px;
+      }
+
+      .line-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-top: 10px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .line-legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .line-swatch {
+        width: 16px;
+        height: 0;
+        border-top: 1.5px solid var(--text);
+      }
+
+      .line-swatch.dashed {
+        border-top-style: dashed;
+      }
+
+      html[data-theme="color"] .line-swatch.eq {
+        border-top-color: #38bdf8;
+      }
+
+      html[data-theme="color"] .line-swatch.ec {
+        border-top-color: #f59e0b;
+      }
+
+      html[data-theme="color"] .line-swatch.az {
+        border-top-color: rgba(148, 184, 230, 0.55);
+      }
+
+      .data-note {
+        font-size: 11px;
+        color: var(--text-dim);
+        line-height: 1.55;
+        margin-top: auto;
+        padding: 14px 18px;
+      }
+
+      /* Main canvas stage */
+      .stage {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+        overflow: hidden;
+      }
+
+      canvas#planisphere {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+      }
+
+      canvas#planisphere.dragging {
+        cursor: grabbing;
+      }
+
+      .stage-hud {
+        position: absolute;
+        left: 16px;
+        bottom: 14px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        pointer-events: none;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 6px 10px;
+        max-width: calc(100% - 32px);
+      }
+
+      html[data-theme="color"] .stage-hud {
+        background: rgba(13, 18, 28, 0.88);
+      }
+
+      .stage-hint {
+        position: absolute;
+        right: 16px;
+        bottom: 14px;
+        font-size: 11.5px;
+        color: var(--text-dim);
+        pointer-events: none;
+        text-align: right;
+      }
+
+      .stage-hint strong {
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      .speed-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 4px;
+        margin-top: 6px;
+      }
+
+      .speed-btn {
+        background: var(--input-bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 4px 6px;
+        font-size: 11px;
+        cursor: pointer;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .speed-btn.active {
+        background: var(--active-bg);
+        color: var(--active-text);
+        border-color: var(--active-bg);
+      }
+
+      /* Responsive */
+      @media (max-width: 900px) {
+        .app-shell {
+          height: auto;
+          min-height: 100vh;
+          overflow: visible;
+        }
+        .workspace {
+          flex-direction: column-reverse;
+          overflow: visible;
+        }
+        .stage {
+          height: min(92vw, 72vh);
+          min-height: 360px;
+          flex: none;
+        }
+        .sidebar {
+          width: 100%;
+          border-right: none;
+          border-top: 1px solid var(--border);
+          overflow: visible;
+        }
+        .topbar-readout {
+          display: none;
+        }
+        .stage-hint {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">全緯度星座盤模擬器</div>
+        <div class="topbar-readout mono-num" id="topbarReadout">
+          <span id="roLat">25.0°N</span>
+          <span class="sep">·</span>
+          <span id="roPole">天球北極中心</span>
+          <span class="sep">·</span>
+          <span id="roDateTime">2026-12-22 21:00</span>
+          <span class="sep">·</span>
+          <span id="roLst">LST 03:04</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-sm" id="exportPngBtn">匯出 PNG</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside class="sidebar">
+          <section class="section">
+            <div class="section-header">
+              <div class="section-title">顯示模式</div>
+              <div class="section-meta" id="modeMeta">深空彩色 / B-V 星色</div>
+            </div>
+            <div class="segmented" role="group" aria-label="顯示模式">
+              <button type="button" class="seg-btn active" id="modeColorBtn" aria-pressed="true">
+                彩色顯示
+              </button>
+              <button type="button" class="seg-btn" id="modeMonoBtn" aria-pressed="false">
+                黑白顯示
+              </button>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-header">
+              <div class="section-title">觀測緯度</div>
+              <div class="section-meta" id="poleIndicator">天球北極中心</div>
+            </div>
+            <div class="lat-display-row">
+              <div class="lat-value mono-num">
+                <span id="latBigVal">25.0°</span><span class="lat-unit" id="latHemLabel">N</span>
+              </div>
+              <label class="lat-input-wrap" aria-label="直接輸入緯度 (-90 至 90)">
+                <input
+                  type="number"
+                  id="latNumInput"
+                  class="num-input mono-num"
+                  min="-90"
+                  max="90"
+                  step="0.5"
+                  value="25"
+                />
+                <span style="font-size: 11px; color: var(--text-dim)">°</span>
+              </label>
+            </div>
+            <div class="slider-wrap">
+              <input
+                type="range"
+                id="latSlider"
+                min="-90"
+                max="90"
+                step="0.5"
+                value="25"
+                aria-label="緯度滑桿"
+              />
+              <div class="slider-scale mono-num">
+                <span>90°S</span>
+                <span>45°S</span>
+                <span>0°</span>
+                <span>45°N</span>
+                <span>90°N</span>
+              </div>
+            </div>
+            <div class="preset-grid">
+              <button type="button" class="btn" data-lat="90">北極 90°N</button>
+              <button type="button" class="btn" data-lat="35.7">東京 35.7°N</button>
+              <button type="button" class="btn active" data-lat="25">臺北 25°N</button>
+              <button type="button" class="btn" data-lat="0">赤道 0°</button>
+              <button type="button" class="btn" data-lat="-33.9">雪梨 33.9°S</button>
+              <button type="button" class="btn" data-lat="-90">南極 90°S</button>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-header">
+              <div class="section-title">日期與地方太陽時</div>
+              <div class="section-meta mono-num" id="lstMeta">LST 03:04</div>
+            </div>
+            <div class="dt-grid">
+              <div>
+                <label class="field-label" for="dateInput">日期</label>
+                <input type="date" id="dateInput" class="dt-input mono-num" />
+              </div>
+              <div>
+                <label class="field-label" for="timeInput">時間</label>
+                <input type="time" id="timeInput" class="dt-input mono-num" step="60" />
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="nowBtn">設為現在</button>
+              <button type="button" class="btn" id="playBtn">播放周日運動</button>
+            </div>
+            <div class="speed-row" role="group" aria-label="模擬速度">
+              <button type="button" class="speed-btn" data-speed="1">1 分/秒</button>
+              <button type="button" class="speed-btn active" data-speed="15">15 分/秒</button>
+              <button type="button" class="speed-btn" data-speed="60">1 小時/秒</button>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-header">
+              <div class="section-title">顯示星等</div>
+              <div class="section-meta mono-num" id="magCountMeta">920 顆</div>
+            </div>
+            <div class="segmented segmented-4" role="group" aria-label="顯示星等等級">
+              <button type="button" class="seg-btn" data-max-mag="1" aria-pressed="false">僅 1 等</button>
+              <button type="button" class="seg-btn" data-max-mag="2" aria-pressed="false">1–2 等</button>
+              <button type="button" class="seg-btn" data-max-mag="3" aria-pressed="false">1–3 等</button>
+              <button type="button" class="seg-btn active" data-max-mag="4" aria-pressed="true">1–4 等</button>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-header">
+              <div class="section-title">圖層顯示</div>
+              <div class="section-meta">極方位等距投影</div>
+            </div>
+            <div class="toggle-list">
+              <label class="toggle-item">
+                <span class="toggle-left">
+                  <input type="checkbox" id="chkConstellations" checked />
+                  <span class="toggle-text">星座連線與名稱</span>
+                </span>
+                <span class="toggle-count mono-num">88 星座</span>
+              </label>
+              <label class="toggle-item">
+                <span class="toggle-left">
+                  <input type="checkbox" id="chkGrid" checked />
+                  <span class="toggle-text">方位線與等仰角線</span>
+                </span>
+                <span class="toggle-count mono-num">30° / 15°</span>
+              </label>
+              <label class="toggle-item">
+                <span class="toggle-left">
+                  <input type="checkbox" id="chkCelestial" checked />
+                  <span class="toggle-text">黃道與天球赤道</span>
+                </span>
+                <span class="toggle-count">含二分二至</span>
+              </label>
+              <label class="toggle-item">
+                <span class="toggle-left">
+                  <input type="checkbox" id="chkSun" checked />
+                  <span class="toggle-text">顯示太陽位置</span>
+                </span>
+                <span class="toggle-count">依日期計算</span>
+              </label>
+              <label class="toggle-item">
+                <span class="toggle-left">
+                  <input type="checkbox" id="chkStarNames" checked />
+                  <span class="toggle-text">1 等星中文名稱</span>
+                </span>
+                <span class="toggle-count mono-num">22 顆</span>
+              </label>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-header">
+              <div class="section-title">圖例</div>
+              <div class="section-meta" id="legendHint">視星等 1–4 等</div>
+            </div>
+            <div class="mag-legend">
+              <div class="mag-row" data-legend-tier="1">
+                <span class="mag-dot-box"><span class="mag-dot" style="width: 9px; height: 9px"></span></span>
+                <span>1 等星 <span class="mono-num" style="color: var(--text-dim)">≤1.5</span></span>
+              </div>
+              <div class="mag-row" data-legend-tier="2">
+                <span class="mag-dot-box"><span class="mag-dot" style="width: 6.2px; height: 6.2px"></span></span>
+                <span>2 等星 <span class="mono-num" style="color: var(--text-dim)">1.5–2.5</span></span>
+              </div>
+              <div class="mag-row" data-legend-tier="3">
+                <span class="mag-dot-box"><span class="mag-dot" style="width: 4px; height: 4px"></span></span>
+                <span>3 等星 <span class="mono-num" style="color: var(--text-dim)">2.5–3.5</span></span>
+              </div>
+              <div class="mag-row" data-legend-tier="4">
+                <span class="mag-dot-box"><span class="mag-dot" style="width: 2.3px; height: 2.3px"></span></span>
+                <span>4 等星 <span class="mono-num" style="color: var(--text-dim)">3.5–4.5</span></span>
+              </div>
+            </div>
+            <div class="line-legend">
+              <span class="line-legend-item"><span class="line-swatch eq"></span>天球赤道</span>
+              <span class="line-legend-item"><span class="line-swatch ec dashed"></span>黃道</span>
+              <span class="line-legend-item"><span class="line-swatch az"></span>方位 / 等仰角</span>
+            </div>
+            <div class="bv-bar-wrap">
+              <div class="bv-bar"></div>
+              <div class="bv-labels mono-num">
+                <span>&gt;15,000 K (O/B)</span>
+                <span>6,000 K (G)</span>
+                <span>3,200 K (M)</span>
+              </div>
+            </div>
+          </section>
+
+          <div class="data-note">
+            星表與星座連線資料取自公開之 <strong>d3-celestial</strong>（BSD 3-Clause，基於 Hipparcos / Yale Bright Star Catalog，J2000 曆元），收錄視星等 ≤ 4.5 共 920 顆恆星與全部 88 個 IAU 星座。本網頁為單一離線檔案，無須連網即可運作。
+          </div>
+        </aside>
+
+        <main class="stage">
+          <canvas id="planisphere" aria-label="互動式全緯度星座盤"></canvas>
+          <div class="stage-hud mono-num" id="hoverHud">
+            移動游標檢視天球座標或亮星資訊
+          </div>
+          <div class="stage-hint">
+            <strong>直接拖曳內盤</strong>旋轉日期與時間
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script>
+      /* === EMBEDDED REAL ASTRONOMICAL DATA (d3-celestial, BSD 3-Clause, J2000) === */
+      const SKY_DATA = {"stars":[[101.29,-16.72,-1.44,0.01,"天狼星","Sirius"],[95.99,-52.7,-0.62,0.16,"老人星","Canopus"],[213.92,19.18,-0.05,1.24,"大角星","Arcturus"],[219.9,-60.83,-0.01,0.71,"南門二","Rigil Kentaurus"],[279.23,38.78,0.03,0,"織女星","Vega"],[79.17,46,0.08,0.8,"五車二","Capella"],[78.63,-8.2,0.18,-0.03,"參宿七","Rigel"],[114.83,5.23,0.4,0.43,"南河三","Procyon"],[24.43,-57.24,0.45,-0.16,"水委一","Achernar"],[88.79,7.41,0.45,1.5,"參宿四","Betelgeuse"],[210.96,-60.37,0.61,-0.23,"馬腹一","Hadar"],[297.7,8.87,0.76,0.22,"牛郎星","Altair"],[186.65,-63.1,0.77,-0.24,"十字架二","Acrux"],[68.98,16.51,0.87,1.54,"畢宿五","Aldebaran"],[201.3,-11.16,0.98,-0.23,"角宿一","Spica"],[247.35,-26.43,1.06,1.87,"心宿二","Antares"],[116.33,28.03,1.16,0.99,"北河三","Pollux"],[344.41,-29.62,1.17,0.14,"北落師門","Fomalhaut"],[191.93,-59.69,1.25,-0.24,"十字架三","Mimosa"],[310.36,45.28,1.25,0.09,"天津四","Deneb"],[152.09,11.97,1.36,-0.09,"軒轅十四","Regulus"],[104.66,-28.97,1.5,-0.21,"弧矢七","Adhara"],[113.65,31.89,1.58,0.03],[187.79,-57.11,1.59,1.6],[263.4,-37.1,1.62,-0.23],[81.28,6.35,1.64,-0.22],[81.57,28.61,1.65,-0.13],[138.3,-69.72,1.67,0.07],[84.05,-1.2,1.69,-0.18],[332.06,-46.96,1.73,-0.07],[85.19,-1.94,1.74,-0.2],[122.38,-47.34,1.75,-0.14],[193.51,55.96,1.76,-0.02],[51.08,49.86,1.79,0.48],[276.04,-34.38,1.79,-0.03],[165.93,61.75,1.81,1.06],[107.1,-26.39,1.83,0.67],[206.89,49.31,1.85,-0.1],[125.63,-59.51,1.86,1.2],[264.33,-43,1.86,0.41],[89.88,44.95,1.9,0.08],[252.17,-69.03,1.91,1.45],[99.43,16.4,1.93,0],[131.18,-54.71,1.93,0.04],[306.41,-56.74,1.94,-0.12],[37.95,89.26,1.97,0.64],[95.67,-17.96,1.98,-0.24],[141.9,-8.66,1.99,1.44],[31.79,23.46,2.01,1.15],[154.99,19.84,2.01,1.13],[10.9,-17.99,2.04,1.02],[283.82,-26.3,2.05,-0.13],[211.67,-36.37,2.06,1.01],[2.1,29.09,2.07,-0.04],[17.43,35.62,2.07,1.58],[86.94,-9.67,2.07,-0.17],[222.68,74.16,2.07,1.47],[340.67,-46.88,2.07,1.61],[263.73,12.56,2.08,0.16],[47.04,40.96,2.09,0],[30.97,42.33,2.1,1.37],[177.26,14.57,2.14,0.09],[14.18,60.72,2.15,-0.05],[190.38,-48.96,2.2,-0.02],[120.9,-40,2.21,-0.27],[139.27,-59.28,2.21,0.19],[233.67,26.71,2.22,0.03],[137,-43.43,2.23,1.67],[200.98,54.93,2.23,0.06],[305.56,40.26,2.23,0.67],[10.13,56.54,2.24,1.17],[269.15,51.49,2.24,1.52],[83,-0.3,2.25,-0.17],[2.29,59.15,2.28,0.38],[204.97,-53.47,2.29,-0.17],[240.08,-22.62,2.29,-0.12],[252.54,-34.29,2.29,1.14],[220.48,-47.39,2.3,-0.15],[218.88,-42.16,2.33,-0.16],[165.46,56.38,2.34,0.03],[221.25,27.07,2.35,0.97],[326.05,9.88,2.38,1.52],[265.62,-39.03,2.39,-0.17],[6.57,-42.31,2.4,1.08],[178.46,53.69,2.41,0.04],[257.59,-15.72,2.43,0.06],[345.94,28.08,2.44,1.66],[111.02,-29.3,2.45,-0.08],[319.64,62.59,2.45,0.26],[140.53,-55.01,2.47,-0.14],[311.55,33.97,2.48,1.02],[346.19,15.21,2.49,0],[45.57,4.09,2.54,1.63],[249.29,-10.57,2.54,0.04],[208.88,-47.29,2.55,-0.18],[168.53,20.52,2.56,0.13],[241.36,-19.81,2.56,-0.06],[83.18,-17.82,2.58,0.21],[182.09,-50.72,2.58,-0.13],[183.95,-17.54,2.58,-0.11],[285.65,-29.88,2.6,0.06],[229.25,-9.38,2.61,-0.07],[236.07,6.43,2.63,1.17],[28.66,20.81,2.64,0.17],[84.91,-34.07,2.65,-0.12],[89.93,37.21,2.65,-0.08],[188.6,-23.4,2.65,0.89],[21.45,60.24,2.66,0.16],[208.67,18.4,2.68,0.58],[224.63,-43.13,2.68,-0.18],[74.25,33.17,2.69,1.49],[161.69,-49.42,2.69,0.9],[189.3,-69.14,2.69,-0.18],[262.69,-37.3,2.7,-0.18],[109.29,-37.1,2.71,1.62],[275.25,-29.83,2.72,1.38],[296.56,10.61,2.72,1.51],[243.59,-3.69,2.73,1.58],[246,61.51,2.73,0.91],[160.74,-64.39,2.74,-0.22],[190.42,-1.45,2.74,0.37],[83.86,-5.91,2.75,-0.21],[200.15,-36.71,2.75,0.07],[222.72,-16.04,2.75,0.15],[265.87,4.57,2.76,1.17],[76.96,-5.09,2.78,0.16],[247.56,21.49,2.78,0.95],[258.66,14.39,2.78,1.16],[183.79,-58.75,2.79,-0.19],[262.61,52.3,2.79,0.95],[233.79,-41.17,2.8,-0.22],[82.06,-20.76,2.81,0.81],[250.32,31.6,2.81,0.65],[6.44,-77.25,2.82,0.62],[248.97,-28.22,2.82,-0.21],[276.99,-25.42,2.82,1.02],[3.31,15.18,2.83,-0.19],[121.89,-24.3,2.83,0.46],[238.79,-63.43,2.83,0.32],[58.53,31.88,2.84,0.27],[261.33,-55.53,2.84,1.48],[262.96,-49.88,2.84,-0.14],[56.87,24.11,2.85,-0.09],[195.54,10.96,2.85,0.93],[326.76,-16.13,2.85,0.18],[29.69,-61.57,2.86,0.29],[296.24,45.13,2.86,0],[95.74,22.51,2.87,1.62],[229.73,-68.68,2.87,0.01],[334.63,-60.26,2.87,1.39],[44.57,-40.3,2.88,0.13],[287.44,-21.02,2.88,0.38],[111.79,8.29,2.89,-0.1],[194.01,38.32,2.89,-0.11],[239.71,-26.11,2.89,-0.18],[59.46,40.01,2.9,-0.2],[245.3,-25.59,2.9,0.3],[322.89,-5.57,2.9,0.83],[46.2,53.51,2.91,0.72],[146.78,-65.07,2.92,0.27],[340.75,30.22,2.93,0.85],[102.48,-50.61,2.94,1.21],[187.47,-16.52,2.94,-0.01],[331.45,-0.32,2.95,0.97],[59.51,-13.51,2.97,1.59],[84.41,21.14,2.97,-0.15],[146.46,23.77,2.97,0.81],[271.45,-30.42,2.98,0.98],[199.73,-23.17,2.99,0.92],[266.9,-40.13,2.99,0.51],[286.35,13.86,2.99,0.01],[32.39,34.99,3,0.14],[167.42,44.5,3,1.14],[230.18,71.83,3,0.06],[252.97,-38.05,3,-0.2],[328.48,-37.36,3,-0.08],[55.73,47.79,3.01,-0.12],[95.08,-30.06,3.02,-0.16],[105.76,-23.83,3.02,-0.08],[182.53,-22.62,3.02,1.33],[75.49,43.82,3.03,0.54],[191.57,-68.11,3.04,-0.18],[218.02,38.31,3.04,0.19],[292.68,27.96,3.05,1.09],[305.25,-14.78,3.05,0.79],[100.98,25.13,3.06,1.38],[155.58,41.5,3.06,1.6],[288.14,67.66,3.07,0.99],[274.41,-36.76,3.1,1.58],[133.85,5.95,3.11,0.98],[162.41,-16.19,3.11,1.23],[173.95,-63.02,3.11,-0.04],[309.39,-47.29,3.11,1],[87.74,-35.77,3.12,1.15],[134.8,48.04,3.12,0.22],[254.66,-55.99,3.12,1.55],[258.76,24.84,3.12,0.08],[224.79,-42.1,3.13,-0.21],[140.26,34.39,3.14,1.55],[142.81,-57.03,3.16,1.54],[258.76,36.81,3.16,1.44],[99.44,-43.2,3.17,-0.1],[143.21,51.68,3.17,0.48],[257.2,65.71,3.17,-0.12],[281.41,-26.99,3.17,-0.11],[76.63,41.23,3.18,-0.15],[220.63,-64.98,3.18,0.26],[72.46,6.96,3.19,0.48],[76.37,-22.37,3.19,1.46],[254.42,9.38,3.19,1.16],[267.46,-37.04,3.19,1.19],[318.23,30.23,3.21,0.99],[354.84,77.63,3.21,1.03],[230.34,-40.65,3.22,-0.23],[244.58,-4.69,3.23,0.97],[275.33,-2.9,3.23,0.94],[322.17,70.56,3.23,-0.2],[102.05,-61.94,3.24,0.23],[302.83,-0.82,3.24,-0.07],[112.31,-43.3,3.25,1.51],[211.59,-26.68,3.25,1.09],[226.02,-25.28,3.25,1.67],[284.74,32.69,3.25,-0.05],[56.81,-74.24,3.26,1.59],[9.83,30.86,3.27,1.27],[260.5,-25,3.27,-0.19],[343.66,-15.82,3.27,0.07],[78.23,-16.21,3.29,-0.11],[153.43,-70.04,3.29,-0.07],[231.23,58.97,3.29,1.17],[68.5,-55.04,3.3,-0.08],[158.01,-61.69,3.3,-0.09],[93.72,22.51,3.31,1.6],[261.35,-56.38,3.31,-0.15],[16.52,-46.72,3.32,0.89],[46.29,38.84,3.32,1.53],[183.86,57.03,3.32,0.08],[258.04,-43.24,3.32,0.44],[269.76,-9.77,3.32,0.99],[286.74,-27.67,3.32,1.17],[63.61,-62.47,3.33,0.92],[168.56,15.43,3.33,0],[117.32,-24.86,3.34,1.22],[28.6,63.67,3.35,-0.15],[81.12,-2.4,3.35,-0.24],[101.32,12.9,3.35,0.44],[127.57,60.72,3.35,0.86],[291.37,3.11,3.36,0.32],[230.67,-44.69,3.37,-0.19],[131.69,6.42,3.38,0.69],[203.67,-0.6,3.38,0.11],[83.78,9.93,3.39,-0.16],[154.27,-61.33,3.39,1.54],[193.9,3.4,3.39,1.57],[332.71,58.2,3.39,1.56],[67.17,15.87,3.4,0.18],[22.09,-43.32,3.41,1.54],[60.17,12.49,3.41,-0.1],[207.38,-41.69,3.41,-0.22],[228.07,-52.1,3.41,0.92],[311.32,61.84,3.41,0.91],[340.37,10.83,3.41,-0.09],[28.27,29.58,3.42,0.49],[240.03,-38.4,3.42,-0.21],[266.61,27.72,3.42,0.75],[311.24,-66.2,3.42,0.16],[137.74,-58.97,3.43,-0.19],[154.17,23.42,3.43,0.31],[286.56,-4.88,3.43,-0.1],[154.27,42.91,3.45,0.03],[12.28,57.82,3.46,0.59],[17.15,-10.18,3.46,1.16],[119.19,-52.98,3.46,-0.18],[228.88,33.31,3.46,0.96],[40.83,3.24,3.47,0.09],[207.4,-42.47,3.47,-0.17],[151.83,16.76,3.48,-0.03],[250.72,38.92,3.48,0.92],[26.02,-15.94,3.49,0.73],[105.43,-27.93,3.49,1.73],[169.62,33.09,3.49,1.4],[225.49,40.39,3.49,0.96],[276.74,-45.97,3.49,-0.18],[342.14,-51.32,3.49,0.08],[102.46,-32.51,3.5,-0.12],[110.03,21.98,3.5,0.37],[342.42,66.2,3.5,1.05],[299.69,19.49,3.51,1.57],[342.5,24.6,3.51,0.93],[55.81,-9.76,3.52,0.92],[145.29,9.89,3.52,0.52],[149.22,-54.57,3.52,-0.07],[282.52,33.36,3.52,0],[284.43,-21.11,3.52,1.15],[332.55,6.2,3.52,0.09],[67.15,19.18,3.53,1.01],[124.13,9.19,3.53,1.48],[173.25,-31.86,3.54,0.95],[237.41,-3.43,3.54,-0.04],[264.4,-15.4,3.54,0.26],[64.47,-33.8,3.55,-0.11],[86.74,-14.82,3.55,0.1],[214.85,-46.06,3.55,-0.18],[275.26,72.73,3.55,0.49],[302.18,-66.18,3.55,0.75],[4.86,-8.82,3.56,1.21],[34.13,-51.51,3.56,-0.12],[169.84,-14.78,3.56,1.11],[253.08,-38.02,3.56,-0.21],[116.11,24.4,3.57,0.93],[135.91,47.16,3.57,0.01],[217.96,30.37,3.57,1.3],[230.45,-36.26,3.57,1.53],[109.52,16.54,3.58,0.11],[304.51,-12.54,3.58,0.88],[24.5,48.63,3.59,1.27],[79.4,-6.84,3.59,-0.11],[86.12,-22.45,3.59,0.48],[177.67,1.76,3.59,0.52],[185.34,-60.4,3.59,1.39],[21.01,-8.18,3.6,1.07],[103.2,33.96,3.6,0.1],[130.07,-52.92,3.6,-0.17],[142.68,-40.47,3.6,0.37],[234.26,-28.14,3.6,1.36],[262.77,-60.68,3.6,-0.1],[42.5,27.26,3.61,-0.1],[51.2,9.03,3.61,0.89],[152.65,-12.35,3.61,1.01],[195.57,-71.55,3.61,1.19],[266.43,-64.72,3.61,1.16],[22.87,15.35,3.62,0.97],[57.29,24.05,3.62,-0.07],[116.31,-37.97,3.62,1.71],[253.65,-42.36,3.62,1.39],[345.48,42.33,3.62,-0.1],[176.4,-66.73,3.63,0.16],[309.39,14.6,3.64,0.43],[64.95,15.63,3.65,0.98],[142.88,63.06,3.65,0.36],[236.55,15.42,3.65,0.07],[271.66,-50.09,3.65,-0.1],[337.21,-0.02,3.65,0.41],[231.96,29.11,3.66,0.32],[234.66,-29.78,3.66,-0.18],[211.1,64.38,3.67,-0.05],[313.7,-58.45,3.67,1.25],[72.8,5.61,3.68,-0.16],[130.9,-33.19,3.68,-0.18],[296.85,18.53,3.68,1.31],[347.36,-21.17,3.68,1.2],[9.24,53.9,3.69,-0.2],[28.99,-51.61,3.69,0.84],[75.62,41.08,3.69,1.15],[146.31,-62.51,3.69,1.01],[176.51,47.78,3.69,1.18],[325.02,-16.66,3.69,0.32],[49.88,-21.76,3.7,1.61],[269.44,29.25,3.7,0.94],[349.29,3.28,3.7,0.92],[73.56,2.44,3.71,-0.18],[89.1,-14.17,3.71,0.34],[118.05,-40.58,3.71,1.01],[237.7,4.48,3.71,0.15],[271.84,9.56,3.71,0.16],[298.83,6.41,3.71,0.86],[53.23,-9.46,3.72,0.88],[56.22,24.11,3.72,-0.1],[89.88,54.28,3.72,1.01],[316.23,43.93,3.72,1.61],[51.79,9.73,3.73,-0.08],[221.56,1.89,3.73,0],[268.38,56.87,3.73,1.18],[325.37,-77.39,3.73,1.01],[343.15,-7.58,3.73,1.63],[27.87,-10.33,3.74,1.14],[245.48,19.15,3.74,0.3],[318.7,38.05,3.74,0.39],[136.04,-47.1,3.75,1.17],[266.97,2.71,3.75,0.04],[83.41,-62.49,3.76,0.64],[87.83,-20.88,3.76,0.98],[97.2,-7.03,3.76,-0.11],[286.17,-21.74,3.76,1.01],[292.43,51.73,3.76,0.15],[337.82,50.28,3.76,0.03],[42.67,55.9,3.77,1.69],[56.3,42.58,3.77,0.43],[65.73,17.54,3.77,0.98],[84.69,-2.6,3.77,-0.19],[126.43,-66.14,3.77,1.13],[130.16,-46.65,3.77,0.67],[252.45,-59.04,3.77,1.56],[309.91,15.91,3.77,-0.06],[321.67,-22.41,3.77,1],[331.75,25.35,3.77,0.44],[107.19,-70.5,3.78,1.01],[111.43,27.8,3.78,1.02],[147.75,59.04,3.78,0.29],[163.37,-58.85,3.78,0.95],[220.29,13.73,3.78,0.04],[311.92,-9.5,3.78,0],[47.37,44.86,3.79,0.98],[163.33,34.21,3.79,1.04],[169.55,31.53,3.79,0.61],[48.02,-28.99,3.8,0.54],[114.71,-26.8,3.8,-0.16],[233.7,10.54,3.8,0.27],[289.28,53.37,3.8,0.95],[303.41,46.74,3.8,1.27],[68.89,-30.56,3.81,0.96],[156.97,-58.74,3.81,0.32],[235.69,26.3,3.81,0.02],[354.39,46.46,3.81,0.98],[30.51,2.76,3.82,0.02],[139.71,36.8,3.82,0.07],[172.85,69.33,3.82,1.61],[247.73,1.98,3.82,0.02],[264.87,46.01,3.82,-0.18],[156.52,-16.84,3.83,1.46],[209.57,-42.1,3.83,-0.22],[221.97,-79.04,3.83,1.43],[56.05,-64.81,3.84,1.13],[56.08,32.29,3.84,0.02],[67.14,15.96,3.84,0.95],[133.76,-60.64,3.84,-0.1],[158.2,9.31,3.84,-0.15],[159.33,-48.23,3.84,0.3],[188.12,-72.13,3.84,-0.16],[271.89,28.76,3.84,-0.02],[273.44,-21.06,3.84,0.2],[297.04,70.27,3.84,0.89],[63.5,-42.29,3.85,1.09],[86.82,-51.07,3.85,0.17],[95.53,-33.44,3.85,0.86],[153.68,-42.12,3.85,0.05],[188.37,69.79,3.85,-0.12],[189.43,-48.54,3.85,0.05],[239.11,15.66,3.85,0.48],[275.92,21.77,3.85,1.17],[278.8,-8.24,3.85,1.32],[14.19,38.5,3.86,0.13],[69.55,-14.3,3.86,1.08],[82.8,-35.47,3.86,1.13],[243.86,-63.69,3.86,1.11],[248.36,-78.9,3.86,0.92],[269.06,37.25,3.86,1.35],[335.41,-1.39,3.86,-0.06],[56.46,24.37,3.87,-0.06],[131.51,-46.04,3.87,0.02],[209.67,-44.8,3.87,-0.21],[220.77,-5.66,3.87,0.39],[239.22,-29.21,3.87,-0.2],[298.12,1.01,3.87,0.63],[2.35,-45.75,3.88,1.01],[28.38,19.29,3.88,-0.05],[148.19,26.01,3.88,1.22],[227.98,-48.74,3.88,-0.03],[347.59,-45.25,3.88,1],[44.11,-8.9,3.89,1.09],[103.53,-24.18,3.89,1.74],[138.59,2.31,3.89,-0.06],[184.98,-0.67,3.89,0.03],[299.08,35.08,3.89,1.02],[144.96,-1.14,3.9,1.31],[170.25,-54.49,3.9,-0.16],[202.76,-39.41,3.9,1.19],[60.79,5.99,3.91,0.03],[126.42,-3.91,3.91,-0.01],[187.01,-50.23,3.91,-0.19],[226.28,-47.05,3.91,-0.14],[233.88,-14.79,3.91,1.01],[244.94,46.31,3.91,-0.15],[255.07,30.93,3.92,-0.02],[290.42,-17.85,3.92,0.23],[318.96,5.25,3.92,0.55],[6.55,-43.68,3.93,0.18],[22.81,-49.07,3.93,0.97],[43.56,52.76,3.93,0.76],[69.08,-3.35,3.93,-0.21],[115.46,-72.61,3.93,1.03],[167.15,-58.97,3.93,1.23],[241.7,-20.67,3.93,-0.05],[270.16,2.93,3.93,0.03],[17.1,-55.25,3.94,-0.12],[115.31,-9.55,3.94,1.02],[115.95,-28.95,3.94,0.16],[131.17,18.15,3.94,1.08],[314.29,41.17,3.94,0.03],[30.86,72.42,3.95,0],[99.17,-19.26,3.95,1.04],[62.17,47.71,3.96,-0.02],[89.79,-42.82,3.96,1.15],[135.16,41.78,3.96,0.46],[137.82,-62.32,3.96,-0.18],[290.66,-44.46,3.96,-0.08],[290.97,-40.62,3.96,-0.1],[303.87,47.71,3.96,1.45],[350.74,-20.1,3.96,1.08],[66.01,-34.02,3.97,1.47],[87.87,39.15,3.97,1.13],[109.21,-67.96,3.97,0.76],[130.03,-35.31,3.97,0.94],[182.91,-52.37,3.97,-0.16],[237.74,-33.63,3.97,-0.04],[300.15,-72.91,3.97,-0.03],[337.32,-43.5,3.97,1.02],[341.63,23.57,3.97,1.07],[59.74,35.79,3.98,0.02],[323.5,45.59,3.98,0.89],[30,-21.08,3.99,1.55],[93.71,-6.27,3.99,1.32],[156.1,-74.03,3.99,0.37],[201.31,54.99,3.99,0.17],[349.36,-58.24,3.99,0.41],[135.61,-66.4,4,0.14],[170.98,10.53,4,0.42],[243,-19.46,4,0.08],[25.92,50.69,4.01,-0.1],[71.38,-3.25,4.01,-0.15],[106.03,20.57,4.01,0.9],[108.7,-26.77,4.01,-0.15],[220.49,-37.79,4.01,-0.16],[240.47,58.57,4.01,0.53],[244.96,-50.16,4.01,1.08],[280.76,-71.43,4.01,1.13],[307.35,30.37,4.01,0.4],[132.63,-27.71,4.02,1.27],[182.1,-24.73,4.02,0.33],[284.91,15.07,4.02,1.08],[285.42,-5.74,4.02,1.08],[34.33,33.85,4.03,0.02],[75.85,60.44,4.03,0.92],[131.67,28.76,4.03,1.01],[193.65,-57.18,4.03,-0.18],[271.36,2.5,4.03,0.86],[308.3,11.3,4.03,-0.12],[359.83,6.86,4.03,0.42],[62.97,-6.84,4.04,0.33],[176.46,6.53,4.04,1.5],[216.3,51.85,4.04,0.5],[338.84,-0.12,4.04,-0.08],[47.27,49.61,4.05,0.6],[124.63,-76.92,4.05,0.41],[131.1,-42.65,4.05,0.87],[170.28,6.03,4.05,-0.06],[207.37,15.8,4.05,1.52],[215.14,-37.89,4.05,-0.03],[219.47,-49.43,4.05,-0.15],[342.4,-13.59,4.05,1.57],[74.09,13.51,4.06,1.16],[113.98,26.9,4.06,1.54],[171.22,-17.68,4.06,0.22],[184.39,-67.96,4.06,1.6],[184.61,-64,4.06,-0.17],[220.91,-35.17,4.06,1.36],[254.9,-53.16,4.06,1.45],[214,-6,4.07,0.51],[227.21,-45.28,4.07,-0.16],[229.38,-58.8,4.07,0.09],[337.29,58.42,4.07,0.78],[11.83,24.27,4.08,1.1],[35.44,-68.66,4.08,0.03],[39.87,0.33,4.08,-0.21],[45.6,-23.62,4.08,0.16],[103.55,-12.04,4.08,1.42],[143.61,-59.23,4.08,-0.01],[164.94,-18.3,4.08,1.08],[283.83,43.95,4.08,1.4],[316.49,-17.23,4.08,-0.01],[320.52,19.8,4.08,1.11],[84.23,9.29,4.09,0.95],[237.18,18.14,4.09,1.62],[24.2,41.41,4.1,0.54],[41.05,49.23,4.1,0.51],[117.31,-46.37,4.1,-0.16],[277.21,-49.07,4.1,1],[287.51,-39.34,4.1,1.16],[40.17,-39.86,4.11,1.01],[105.94,-15.63,4.11,-0.11],[129.41,-42.99,4.11,0.11],[147.87,-14.85,4.11,0.92],[158.87,-78.61,4.11,1.58],[176.63,-61.18,4.11,0.9],[234.18,-66.32,4.11,1.16],[287.37,-37.9,4.11,0.04],[345.22,-52.75,4.11,0.96],[39.9,-68.27,4.12,-0.06],[63.72,48.41,4.12,0.94],[90.6,9.65,4.12,0.17],[181.3,8.73,4.12,0.97],[298.82,-41.87,4.12,1.06],[312.96,-26.92,4.12,1.63],[337.44,-43.75,4.12,1.57],[80.99,-7.81,4.13,0.94],[97.24,20.21,4.13,-0.11],[238.46,-16.73,4.13,1],[311.52,-25.27,4.13,0.43],[341.51,-81.38,4.13,0.21],[354.99,5.63,4.13,0.51],[52.72,12.94,4.14,1.11],[56.58,23.95,4.14,-0.05],[129.41,5.7,4.14,0],[181.72,-64.61,4.14,0.35],[233.23,31.36,4.14,-0.13],[239.4,26.88,4.14,1.23],[326.16,25.65,4.14,0.43],[333.99,37.75,4.14,1.45],[107.97,-0.49,4.15,0],[260.92,37.15,4.15,-0.01],[355.1,44.33,4.15,-0.07],[91.03,23.26,4.16,0.84],[112.28,31.78,4.16,0.32],[241.09,-11.37,4.16,0.46],[261.59,-24.18,4.16,0.28],[8.25,62.93,4.17,0.13],[57.36,-36.2,4.17,0.93],[334.21,-7.78,4.17,0.98],[213.22,-10.27,4.18,1.32],[214.1,46.09,4.18,0.09],[249.09,-35.26,4.18,1.54],[333.76,57.04,4.18,0.28],[340.16,-27.04,4.18,-0.1],[207.36,-34.45,4.19,1.52],[281.42,20.55,4.19,0.48],[82.7,5.95,4.2,-0.14],[119.21,-22.88,4.2,0.72],[156.97,36.71,4.2,0.91],[248.53,42.44,4.2,-0.01],[341.67,12.17,4.2,0.5],[343.99,-32.54,4.2,0.95],[52.27,59.94,4.21,0.42],[66.34,22.29,4.21,0.14],[251.49,82.04,4.21,0.9],[307.4,62.99,4.21,0.2],[321.61,-65.37,4.21,0.49],[42.65,38.32,4.22,0.34],[56.71,-23.25,4.22,0.43],[118.33,-48.1,4.22,-0.13],[241.65,-36.8,4.22,-0.18],[246.76,-18.46,4.22,0.22],[275.19,71.34,4.22,-0.09],[281.79,-4.75,4.22,1.09],[283.05,-62.19,4.22,-0.15],[283.63,36.9,4.22,1.58],[311.42,30.72,4.22,1.05],[319.35,39.39,4.22,0.1],[348.58,-6.05,4.22,1.55],[5.02,-64.87,4.23,0.58],[115.83,28.88,4.23,1.12],[197.97,27.88,4.23,0.57],[206.42,-33.04,4.23,0.39],[210.41,1.54,4.23,0.12],[242.19,44.93,4.23,-0.04],[250.77,-77.52,4.23,1.06],[286.6,-37.06,4.23,0.52],[325.88,58.78,4.23,2.24],[326.7,49.31,4.23,-0.12],[17.19,86.26,4.24,1.21],[36.75,-47.7,4.24,-0.14],[41.03,-13.86,4.24,-0.12],[184.59,-79.31,4.24,-0.12],[188.44,41.36,4.24,0.59],[247.85,-34.7,4.24,-0.17],[265.35,-12.88,4.24,0.09],[348.97,-9.09,4.24,1.11],[18.94,-68.88,4.25,0.48],[61.65,50.35,4.25,-0.01],[68.91,10.16,4.25,0.18],[69.17,41.26,4.25,1.17],[77.29,-8.75,4.25,-0.19],[125.71,43.19,4.25,1.55],[193.36,-40.18,4.25,0.22],[216.88,75.7,4.25,1.43],[326.36,61.12,4.25,0.47],[17.38,47.24,4.26,0.01],[26.35,9.16,4.26,0.94],[49.98,-43.07,4.26,0.71],[53.45,-21.63,4.26,-0.11],[64.01,-51.49,4.26,0.31],[73.51,66.34,4.26,-0.01],[134.62,11.86,4.26,0.14],[264.14,-38.64,4.26,1.08],[270.38,21.6,4.26,0.41],[330.95,64.63,4.26,0.38],[15.74,7.89,4.27,0.95],[41.24,10.11,4.27,0.31],[63.88,8.89,4.27,-0.05],[69.54,12.51,4.27,0.12],[70.56,22.96,4.27,-0.11],[196.73,-49.91,4.27,-0.18],[229.63,-47.88,4.27,-0.09],[290.8,-44.8,4.27,0.35],[311.66,16.12,4.27,1.04],[351.99,6.38,4.27,1.06],[66.58,22.81,4.28,0.26],[144.27,81.33,4.28,1.49],[156.79,-31.07,4.28,1.43],[261.84,-29.87,4.28,0.4],[303.35,56.57,4.28,0.11],[320.56,-16.83,4.28,0.89],[332.5,33.18,4.28,0.47],[346.72,-43.52,4.28,0.42],[54.22,0.4,4.29,0.57],[79.89,-13.18,4.29,-0.23],[159.83,-55.6,4.29,1.02],[178.23,-33.91,4.29,-0.1],[236.01,77.79,4.29,0.04],[247.78,-16.61,4.29,0.92],[331.61,-13.87,4.29,-0.07],[337.88,-32.35,4.29,0.01],[354.53,43.27,4.29,-0.08],[14.65,-29.36,4.3,-0.15],[37.04,8.46,4.3,-0.05],[56.3,24.47,4.3,-0.11],[57.15,-37.62,4.3,-0.04],[66.37,17.93,4.3,0.05],[89.98,45.94,4.3,1.7],[130.81,3.4,4.3,-0.19],[163.9,24.75,4.3,0.02],[174.24,-0.82,4.3,0.98],[177.42,-63.79,4.3,-0.15],[188.02,-16.2,4.3,0.39],[215.08,-56.39,4.3,0.08],[304.41,-12.51,4.3,0.93],[130.15,-59.76,4.31,-0.12],[216.73,-83.67,4.31,1.3],[231.12,37.38,4.31,0.31],[241.85,-20.87,4.31,0.83],[309.58,-1.11,4.31,0.95],[54.12,48.19,4.32,-0.06],[70.11,-19.67,4.32,1.6],[83.05,18.59,4.32,2.06],[93.84,29.5,4.32,1.02],[131.59,-13.55,4.32,0.9],[142.93,22.97,4.32,1.54],[180.76,-63.31,4.32,0.28],[197.5,17.53,4.32,0.46],[207.96,-32.99,4.32,-0.15],[222.91,-43.58,4.32,-0.15],[260.21,-12.85,4.32,0.04],[112.04,8.93,4.33,1.43],[193.28,-48.94,4.33,1.34],[216.55,-45.38,4.33,0.43],[258.84,-26.6,4.33,0.86],[272.15,-63.67,4.33,0.23],[274.97,36.06,4.33,1.16],[9.22,33.72,4.34,-0.12],[9.64,29.31,4.34,0.87],[17.78,55.15,4.34,0.17],[86.19,-65.74,4.34,0.22],[97.96,-23.42,4.34,-0.24],[125.16,-77.48,4.34,1.16],[139.05,-57.54,4.34,1.6],[144.21,-49.35,4.34,0.17],[210.43,-45.6,4.34,0.6],[234.51,-42.57,4.34,1.41],[261.63,4.14,4.34,1.48],[281.19,37.61,4.34,0.19],[281.76,18.18,4.34,0.15],[326.13,17.35,4.34,1.16],[337.38,47.71,4.34,1.68],[47.91,19.73,4.35,1.03],[72.65,8.9,4.35,0.01],[98.74,-52.98,4.35,-0.02],[104.32,58.42,4.35,0.85],[121.98,-68.62,4.35,-0.11],[132.11,5.84,4.35,-0.04],[186.73,28.27,4.35,1.13],[229.46,-30.15,4.35,1.1],[263.05,86.59,4.35,0.02],[275.81,-61.49,4.35,1.46],[289.09,38.13,4.35,1.26],[326.24,-33.03,4.35,-0.05],[7.89,-62.96,4.36,-0.06],[10.84,-57.46,4.36,0.02],[33.25,8.85,4.36,0.88],[52.64,48,4.36,1.37],[61.17,22.08,4.36,1.06],[73.22,-5.45,4.36,0.26],[78.31,-12.94,4.36,-0.09],[89.38,-35.28,4.36,-0.16],[104.03,-17.05,4.36,-0.06],[122.15,-2.98,4.36,0.97],[211.51,-41.18,4.36,-0.2],[294.18,-1.29,4.36,-0.08],[0.49,-6.01,4.37,1.63],[94.14,-35.14,4.37,0.98],[109.68,-24.95,4.37,-0.13],[165.04,-42.23,4.37,0.12],[272.19,20.81,4.37,-0.16],[299.93,-35.28,4.37,-0.15],[197.49,-5.54,4.38,-0.01],[302.22,77.71,4.38,-0.05],[351.51,-20.64,4.38,1.46],[353.24,-37.82,4.38,-0.09],[28.41,-46.3,4.39,1.6],[57.38,65.53,4.39,1.87],[83.71,9.49,4.39,-0.16],[88.6,20.28,4.39,0.59],[95.94,4.59,4.39,0.22],[120.57,2.33,4.39,1.25],[151.98,10,4.39,1.45],[225.73,2.09,4.39,1.03],[253.5,10.17,4.39,-0.09],[260.25,-21.11,4.39,0.39],[295.02,18.01,4.39,0.78],[295.26,17.48,4.39,1.04],[319.97,-53.45,4.39,0.19],[14.3,23.42,4.4,0.94],[117.02,-25.94,4.4,-0.07],[122.26,-19.24,4.4,-0.16],[284.24,-67.23,4.4,0.53],[329.48,-54.99,4.4,0.3],[102.46,-53.62,4.41,0.9],[107.78,30.25,4.41,1.26],[215.76,-39.51,4.41,-0.18],[262.68,26.11,4.41,1.43],[269.63,30.19,4.41,0.38],[319.48,34.9,4.41,-0.1],[346.97,75.39,4.41,0.8],[349.48,-9.18,4.41,-0.14],[349.71,-32.53,4.41,1.11],[91.89,14.77,4.42,-0.16],[99.47,-18.24,4.42,1.14],[108.38,-44.64,4.42,1.33],[108.56,-26.35,4.42,-0.17],[123.51,-40.35,4.42,1.17],[165.58,20.18,4.42,0.05],[222.57,-27.96,4.42,1.37],[236.61,7.35,4.42,0.6],[270.44,1.31,4.42,0.05],[335.89,52.23,4.42,1.01],[351.34,23.4,4.42,0.62],[56.54,-12.1,4.43,1.6],[63.82,-7.65,4.43,0.82],[74.32,53.75,4.43,-0.02],[288.44,39.15,4.43,-0.15],[300.66,-27.71,4.43,1.64],[305.97,32.19,4.43,1.33],[310.86,15.07,4.43,0.3],[311.93,-5.03,4.43,1.64],[3.66,-18.93,4.44,1.64],[12.17,7.59,4.44,1.5],[64.12,-59.3,4.44,1.08],[70.14,-41.86,4.44,0.34],[94.91,59.01,4.44,0.03],[113.51,-22.3,4.44,0.52],[122.84,-39.62,4.44,1.59],[124.64,-36.66,4.44,0.22],[218.15,-50.46,4.44,-0.18],[292.18,24.66,4.44,1.5],[25.36,5.49,4.45,1.35],[42.27,-32.41,4.45,0.98],[78.07,-11.87,4.45,-0.1],[92.99,14.21,4.45,-0.18],[129.69,3.34,4.45,1.22],[135.02,-41.25,4.45,0.65],[158.9,-57.56,4.45,1.6],[161.45,-80.54,4.45,-0.19],[169.17,-3.65,4.45,0.21],[248.03,-21.47,4.45,0.13],[288.89,73.36,4.45,1.26],[293.52,7.38,4.45,1.18],[37.27,67.4,4.46,0.15],[58.57,-2.95,4.46,0.67],[78.32,2.86,4.46,1.17],[137.22,51.6,4.46,0.29],[167.91,-22.83,4.46,0.03],[182.02,-50.66,4.46,-0.16],[246.8,-47.55,4.46,-0.07],[343.13,-32.88,4.46,-0.04],[41.28,-18.57,4.47,0.48],[50.08,29.05,4.47,1.56],[74.64,1.71,4.47,1.37],[97.04,-32.58,4.47,-0.17],[98.23,7.33,4.47,0.02],[119.56,-49.24,4.47,-0.18],[136.29,-72.6,4.47,0.61],[141.16,26.18,4.47,1.22],[143.71,52.05,4.47,0.03],[177.79,-45.17,4.47,1.28],[218.67,29.75,4.47,0.36],[224.3,-4.35,4.47,0.32],[318.62,10.01,4.47,0.53],[331.53,-39.54,4.47,1.35],[11.18,48.28,4.48,-0.07],[60.22,-62.16,4.48,1.5],[66.59,15.62,4.48,0.26],[101.97,2.41,4.48,1.1],[151.98,-0.37,4.48,-0.03],[230.84,-59.32,4.48,0.17],[246.03,-20.04,4.48,1],[345.97,3.82,4.48,-0.11],[346.67,-23.74,4.48,0.89],[30.49,70.91,4.49,0.16],[68.38,-29.77,4.49,0.97],[101,13.23,4.49,1.17],[108.14,-46.76,4.49,0.32],[118.16,-38.86,4.49,-0.19],[151.86,35.24,4.49,0.19],[220.18,16.42,4.49,0],[294.11,50.22,4.49,0.4],[316.78,-25.01,4.49,1.6],[326.04,28.74,4.49,0.51],[355.51,1.78,4.49,0.2],[355.68,-14.54,4.49,-0.03],[359.98,-65.58,4.49,-0.07],[84.8,4.12,4.5,-0.1],[87.46,-56.17,4.5,1.08],[131.68,-56.77,4.5,-0.17],[155.23,-56.04,4.5,-0.1],[177,20.22,4.5,0.55],[206.82,17.46,4.5,0.51],[303.94,27.81,4.5,1.26],[317.4,-11.37,4.5,0.93],[322.18,-21.81,4.5,0.89],[332.1,-32.99,4.5,0.05],[333.47,39.71,4.5,1.39],[340.13,44.28,4.5,1.32]],"cons":[["仙女座","And",[0.75,43],[[[30.97,42.33],[17.43,35.62],[9.83,30.86],[2.1,29.09]],[[14.3,23.42],[11.83,24.27],[9.64,29.31],[9.83,30.86],[9.22,33.72],[354.53,43.27],[345.48,42.33]],[[354.53,43.27],[355.1,44.33],[354.39,46.46]],[[17.43,35.62],[14.19,38.5],[12.45,41.08],[17.38,47.24],[24.5,48.63]],[[355.1,44.33],[356.51,46.42]]]],["唧筒座","Ant",[156,-36],[[[142.31,-35.95],[156.79,-31.07],[164.18,-37.14]]]],["天燕座","Aps",[240,-74],[[[221.97,-79.04],[245.09,-78.7],[250.77,-77.52],[248.36,-78.9]]]],["寶瓶座","Aqr",[337.5,-5],[[[311.92,-9.5],[313.16,-8.98],[322.89,-5.57],[331.45,-0.32],[335.41,-1.39],[337.21,-0.02],[338.84,-0.12],[343.15,-7.58],[349.48,-9.18],[347.36,-21.17]],[[322.89,-5.57],[331.61,-13.87]],[[331.45,-0.32],[334.21,-7.78]],[[337.21,-0.02],[336.32,1.38]],[[350.74,-20.1],[349.48,-9.18],[355.44,-17.82]]]],["天鷹座","Aql",[291,8],[[[296.56,10.61],[297.7,8.87],[298.83,6.41],[302.83,-0.82],[298.12,1.01],[291.37,3.11],[286.35,13.86],[297.7,8.87],[291.37,3.11],[286.56,-4.88]]]],["天壇座","Ara",[258,-56],[[[261.35,-56.38],[262.77,-60.68],[252.45,-59.04],[254.66,-55.99],[254.9,-53.16],[262.96,-49.88],[261.33,-55.53]]]],["白羊座","Ari",[42,22],[[[42.5,27.26],[31.79,23.46],[28.66,20.81],[28.38,19.29]]]],["御夫座","Aur",[82.5,37],[[[89.88,44.95],[79.17,46],[76.63,41.23],[74.25,33.17],[81.57,28.61],[89.93,37.21],[89.88,44.95],[89.88,54.28],[79.17,46],[75.49,43.82],[75.62,41.08]]]],["牧夫座","Boo",[223.5,35],[[[206.82,17.46],[208.67,18.4],[213.92,19.18],[217.96,30.37],[218.02,38.31],[225.49,40.39],[228.88,33.31],[221.25,27.07],[213.92,19.18],[220.29,13.73]],[[218.02,38.31],[214.1,46.09],[213.37,51.79],[216.3,51.85],[214.1,46.09]]]],["雕具座","Cae",[73.5,-42],[[[67.71,-44.95],[70.14,-41.86],[70.51,-37.14],[76.1,-35.48]]]],["鹿豹座","Cam",[84,72],[[[74.32,53.75],[75.85,60.44],[73.51,66.34],[57.59,71.33],[57.38,65.53],[52.27,59.94]],[[73.51,66.34],[94.71,69.32],[105.02,76.98]]]],["巨蟹座","Cnc",[128.25,27],[[[134.62,11.86],[131.17,18.15],[130.82,21.47],[131.67,28.77]],[[131.17,18.15],[124.13,9.19]]]],["獵犬座","CVn",[192,43],[[[194,38.31],[188.44,41.36]]]],["大犬座","CMa",[97.5,-26],[[[95.67,-17.96],[101.29,-16.72],[105.76,-23.83],[107.1,-26.39],[105.43,-27.93],[104.66,-28.97],[95.08,-30.06]],[[111.02,-29.3],[107.1,-26.39]],[[101.29,-16.72],[104.03,-17.05],[105.94,-15.63],[103.55,-12.04],[104.03,-17.05]]]],["小犬座","CMi",[109.5,5],[[[114.83,5.23],[111.79,8.29]]]],["摩羯座","Cap",[315,-22],[[[304.41,-12.51],[305.25,-14.78],[307.22,-17.81],[311.52,-25.27],[312.96,-26.92],[321.67,-22.41],[326.76,-16.13],[325.02,-16.66],[320.56,-16.83],[316.49,-17.23],[304.41,-12.51]]]],["船底座","Car",[144,-66],[[[99.44,-43.2],[95.99,-52.7],[138.3,-69.72],[153.43,-70.04],[160.74,-64.39],[158.01,-61.69],[154.27,-61.33],[139.27,-59.28],[125.63,-59.51],[119.19,-52.98],[122.38,-47.34],[131.18,-54.71],[139.27,-59.28]],[[160.74,-64.39],[166.64,-62.42],[167.14,-61.95],[168.15,-60.32],[167.15,-58.97],[163.37,-58.85],[158.01,-61.69]]]],["仙后座","Cas",[354,55.5],[[[28.6,63.67],[21.45,60.24],[14.18,60.72],[10.13,56.54],[2.29,59.15]]]],["半人馬座","Cen",[199.5,-40],[[[170.25,-54.49],[182.09,-50.72],[187.01,-50.23],[190.38,-48.96],[204.97,-53.47],[208.88,-47.29],[207.4,-42.47],[207.38,-41.69],[211.67,-36.37],[218.88,-42.16],[224.79,-42.1]],[[207.38,-41.69],[200.15,-36.71]],[[219.9,-60.84],[204.97,-53.47],[210.96,-60.37]],[[187.01,-50.23],[182.91,-52.37],[172.94,-59.44]]]],["仙王座","Cep",[337.5,71],[[[307.4,62.99],[311.32,61.84],[319.64,62.59],[325.88,58.78],[333.76,57.04],[332.71,58.2],[337.29,58.42],[342.42,66.2],[354.84,77.63],[322.17,70.56],[319.64,62.59]],[[322.17,70.56],[342.42,66.2]]]],["鯨魚座","Cet",[28.5,-5],[[[40.83,3.24],[38.97,5.59],[37.04,8.46],[41.24,10.11],[44.93,8.91],[45.57,4.09],[40.83,3.24],[39.87,0.33],[34.84,-2.98],[27.87,-10.33],[26.02,-15.94],[10.9,-17.99],[4.86,-8.82],[17.15,-10.18],[21.01,-8.18],[27.87,-10.33]]]],["蝘蜒座","Cha",[189,-81],[[[124.63,-76.92],[158.87,-78.61],[161.32,-80.47],[184.59,-79.31],[179.91,-78.22],[158.87,-78.61]]]],["圓規座","Cir",[217.5,-67],[[[229.38,-58.8],[220.63,-64.98],[230.84,-59.32]]]],["天鴿座","Col",[85.5,-39],[[[95.53,-33.44],[87.74,-35.77],[84.91,-34.07],[82.8,-35.47]],[[87.74,-35.77],[89.79,-42.82]]]],["后髮座","Com",[193.5,24],[[[197.5,17.53],[197.97,27.88],[186.73,28.27]]]],["南冕座","CrA",[282,-40],[[[284.68,-37.11],[286.6,-37.06],[287.37,-37.9],[287.51,-39.34],[287.09,-40.5],[285.78,-42.1],[282.4,-43.43],[278.38,-42.31]]]],["北冕座","CrB",[238.5,32],[[[233.23,31.36],[231.96,29.11],[233.67,26.71],[235.69,26.3],[237.4,26.07],[239.4,26.88],[240.36,29.85]]]],["烏鴉座","Crv",[186,-19.5],[[[182.1,-24.73],[182.53,-22.62],[183.95,-17.54],[187.47,-16.52],[188.6,-23.4],[182.53,-22.62]]]],["巨爵座","Crt",[174.75,-15],[[[174.17,-9.8],[171.15,-10.86],[169.84,-14.78],[164.94,-18.3],[167.91,-22.83],[170.84,-18.78],[171.22,-17.68],[176.19,-18.35],[179,-17.15]],[[169.84,-14.78],[171.22,-17.68]]]],["南十字座","Cru",[193.5,-62],[[[191.93,-59.69],[183.79,-58.75]],[[186.65,-63.1],[187.79,-57.11]]]],["天鵝座","Cyg",[307.5,50],[[[318.23,30.23],[311.55,33.97],[305.56,40.26],[296.24,45.13],[292.43,51.73],[289.28,53.37]],[[310.36,45.28],[305.56,40.26],[299.08,35.08],[292.68,27.96]]]],["海豚座","Del",[309,6],[[[308.3,11.3],[309.39,14.6],[309.91,15.91],[311.66,16.12],[310.86,15.07],[309.39,14.6]]]],["劍魚座","Dor",[76.5,-64],[[[64.01,-51.49],[68.5,-55.04],[83.41,-62.49],[86.19,-65.74],[88.53,-63.09],[83.41,-62.49],[76.38,-57.47],[68.5,-55.04]]]],["天龍座","Dra",[268.5,64],[[[268.38,56.87],[269.15,51.49],[262.61,52.3],[263.07,55.17],[268.38,56.87],[288.14,67.66],[275.19,71.34],[257.2,65.71],[246,61.51],[240.47,58.57],[231.23,58.97],[211.1,64.38],[188.37,69.79],[172.85,69.33]],[[275.19,71.34],[275.26,72.73]],[[288.14,67.66],[297.04,70.27]]]],["小馬座","Equ",[320.25,11.5],[[[318.96,5.25],[318.62,10.01],[317.59,10.13]]]],["波江座","Eri",[52.5,-18],[[[76.96,-5.09],[71.38,-3.25],[69.08,-3.35],[62.97,-6.84],[59.51,-13.51],[56.54,-12.1],[55.81,-9.76],[53.23,-9.46],[44.11,-8.9],[41.03,-13.86],[41.28,-18.57],[45.6,-23.62],[49.88,-21.76],[53.45,-21.63],[56.71,-23.25],[68.89,-30.56],[66.01,-34.02],[64.47,-33.8],[57.36,-36.2],[54.27,-40.27],[49.98,-43.07],[44.57,-40.3],[40.17,-39.86],[36.75,-47.7],[34.13,-51.51],[28.99,-51.61],[24.43,-57.24]]]],["天爐座","For",[40.5,-28],[[[48.02,-28.99],[42.27,-32.41],[31.12,-29.3]]]],["雙子座","Gem",[107.25,23.5],[[[93.72,22.51],[95.74,22.51],[100.98,25.13],[107.78,30.25],[113.65,31.89],[116.33,28.03],[113.98,26.9],[110.03,21.98],[106.03,20.57],[99.43,16.4],[101.32,12.9]],[[110.03,21.98],[109.52,16.54]]]],["天鶴座","Gru",[342,-41.5],[[[345.22,-52.75],[342.14,-51.32],[340.67,-46.88],[337.44,-43.75],[332.06,-46.96],[340.67,-46.88]],[[337.32,-43.5],[333.9,-41.35],[331.53,-39.54],[328.48,-37.36]]]],["武仙座","Her",[253.5,35],[[[245.48,19.15],[247.56,21.49],[250.32,31.6],[250.72,38.92],[248.53,42.44],[244.94,46.31],[242.19,44.93],[238.17,42.45]],[[250.32,31.6],[255.07,30.93]],[[250.72,38.92],[258.76,36.81]],[[269.06,37.25],[260.92,37.15],[258.76,36.81],[255.07,30.93],[258.76,24.84],[266.61,27.72],[269.44,29.25],[271.89,28.76]],[[258.66,14.39],[247.56,21.49]]]],["時鐘座","Hor",[51,-52],[[[63.5,-42.29],[40.64,-50.8],[39.35,-52.54],[40.17,-54.55],[45.9,-59.74],[44.7,-64.07]]]],["長蛇座","Hya",[150,-22],[[[131.69,6.42],[132.11,5.84],[130.81,3.4],[129.69,3.34],[129.41,5.7],[131.69,6.42],[133.85,5.95],[138.59,2.31],[144.96,-1.14],[141.9,-8.66],[147.87,-14.85],[152.65,-12.35],[156.52,-16.84],[162.41,-16.19],[173.25,-31.86],[178.23,-33.91],[199.73,-23.17],[211.59,-26.68],[222.57,-27.96]]]],["水蛇座","Hyi",[34.5,-72],[[[6.44,-77.25],[56.81,-74.24],[39.9,-68.27],[35.44,-68.66],[28.73,-67.65],[29.69,-61.57]]]],["印第安座","Ind",[318,-55.5],[[[309.39,-47.29],[311.01,-51.92],[313.7,-58.45],[329.48,-54.99],[319.97,-53.45],[309.39,-47.29]]]],["蠍虎座","Lac",[342,47],[[[335.89,52.23],[337.82,50.28],[337.38,47.71],[335.26,46.54],[337.62,43.12],[340.13,44.28],[337.38,47.71],[336.13,49.48],[335.89,52.23]],[[337.62,43.12],[333.47,39.71],[333.99,37.75]]]],["獅子座","Leo",[159,15],[[[152.09,11.97],[151.83,16.76],[154.99,19.84],[168.53,20.52],[177.26,14.57],[168.56,15.43],[152.09,11.97]],[[154.99,19.84],[154.17,23.42],[148.19,26.01],[146.46,23.77]]]],["小獅座","LMi",[157.5,30],[[[151.86,35.24],[156.48,33.8],[163.33,34.21],[156.97,36.71],[151.86,35.24],[143.56,36.4]]]],["天兔座","Lep",[88.5,-25],[[[91.54,-14.94],[89.1,-14.17],[86.74,-14.82],[83.18,-17.82],[78.23,-16.21],[76.37,-22.37],[82.06,-20.76],[86.12,-22.45],[87.83,-20.88]],[[78.31,-12.94],[78.23,-16.21],[79.89,-13.18]]]],["天秤座","Lib",[231,-26],[[[226.02,-25.28],[222.72,-16.04],[229.25,-9.38],[233.88,-14.79],[234.26,-28.14],[234.66,-29.78]],[[222.72,-16.04],[233.88,-14.79]]]],["豺狼座","Lup",[228.75,-35],[[[237.74,-33.63],[234.94,-34.41],[230.45,-36.26],[230.34,-40.65],[224.63,-43.13],[220.48,-47.39],[228.07,-52.1],[229.63,-47.88],[230.67,-44.69],[233.79,-41.17],[240.03,-38.4],[241.65,-36.8]],[[230.34,-40.65],[233.79,-41.17]]]],["天貓座","Lyn",[121.5,49],[[[94.91,59.01],[104.32,58.42],[111.68,49.21],[125.71,43.19],[135.16,41.78],[139.71,36.8],[140.26,34.39]]]],["天琴座","Lyr",[279,30],[[[281.19,37.61],[281.09,39.61],[279.23,38.78],[281.19,37.61],[283.63,36.9],[284.74,32.69],[282.52,33.36],[281.19,37.61]]]],["山案座","Men",[82.5,-80],[[[92.56,-74.75],[82.97,-76.34],[73.8,-74.94],[75.68,-71.31]]]],["顯微鏡座","Mic",[316.5,-37],[[[312.49,-33.78],[312.12,-43.99],[320.19,-40.81],[319.48,-32.17],[315.32,-32.26],[312.49,-33.78]]]],["麒麟座","Mon",[114.75,-6],[[[115.31,-9.55],[122.15,-2.98],[107.97,-0.49],[97.2,-7.03],[93.71,-6.27]],[[107.97,-0.49],[101.97,2.41],[95.94,4.59],[98.23,7.33],[100.24,9.9]]]],["蒼蠅座","Mus",[195,-73],[[[176.4,-66.73],[184.39,-67.96],[189.3,-69.14],[191.57,-68.11],[195.57,-71.55],[188.12,-72.13],[189.3,-69.14]]]],["矩尺座","Nor",[243,-52],[[[241.62,-45.17],[246.8,-47.55],[244.96,-50.16],[240.8,-49.23],[241.62,-45.17]]]],["南極座","Oct",[300,-80],[[[216.73,-83.67],[341.51,-81.38],[325.37,-77.39],[216.73,-83.67]]]],["蛇夫座","Oph",[258,3],[[[269.76,-9.77],[266.97,2.71],[265.87,4.57],[263.73,12.56],[254.42,9.38],[247.73,1.98],[243.59,-3.69],[244.58,-4.69],[249.29,-10.57],[257.59,-15.72]],[[254.42,9.38],[249.29,-10.57],[247.78,-16.61],[246.76,-18.46],[246.03,-20.04],[246.4,-23.45]],[[265.87,4.57],[257.59,-15.72],[260.5,-25],[261.84,-29.87]]]],["獵戶座","Ori",[84,13],[[[91.89,14.77],[88.6,20.28],[90.98,20.14],[92.99,14.21],[90.6,9.65],[88.79,7.41],[81.28,6.35],[73.72,10.15]],[[74.64,1.71],[73.56,2.44],[72.8,5.61],[72.46,6.96],[72.65,8.9],[73.72,10.15],[74.09,13.51],[76.14,15.4],[77.42,15.6]],[[78.63,-8.2],[81.12,-2.4],[83,-0.3],[81.28,6.35],[83.78,9.93],[88.79,7.41],[85.19,-1.94],[86.94,-9.67]],[[85.19,-1.94],[84.05,-1.2],[83,-0.3]]]],["孔雀座","Pav",[297,-62],[[[306.41,-56.74],[311.24,-66.2],[302.18,-66.18],[283.05,-62.19],[275.81,-61.49],[272.15,-63.67],[266.43,-64.72],[280.76,-71.43],[300.15,-72.91],[311.24,-66.2],[321.61,-65.37]]]],["飛馬座","Peg",[334.5,16],[[[332.5,33.18],[340.75,30.22],[345.94,28.08],[2.1,29.09],[3.31,15.18],[346.19,15.21],[341.67,12.17],[340.37,10.83],[332.55,6.2],[326.05,9.88]],[[346.19,15.21],[345.94,28.08],[342.5,24.6],[341.63,23.57],[331.75,25.35],[326.16,25.65]]]],["英仙座","Per",[66,45],[[[56.08,32.29],[58.53,31.88],[59.74,35.79],[59.46,40.01],[56.3,42.58],[55.73,47.79],[54.12,48.19],[51.08,49.86],[46.2,53.51],[42.67,55.9],[43.56,52.76],[47.27,49.61],[47.37,44.86],[47.04,40.96],[47.82,39.61],[46.29,38.84],[44.69,39.66],[44.92,41.03],[47.04,40.96]],[[61.65,50.35],[63.72,48.41],[62.17,47.71],[55.73,47.79]],[[47.27,49.61],[41.05,49.23],[25.92,50.69]]]],["鳳凰座","Phe",[16.5,-43],[[[6.57,-42.31],[16.52,-46.72],[22.09,-43.32],[22.81,-49.07],[17.1,-55.25],[16.52,-46.72],[2.35,-45.75],[6.57,-42.31]]]],["繪架座","Pic",[82.5,-50],[[[102.05,-61.94],[87.46,-56.17],[86.82,-51.07]]]],["雙魚座","Psc",[19.5,15],[[[18.44,24.58],[17.92,30.09],[19.87,27.26],[18.44,24.58],[17.86,21.03],[22.87,15.35],[26.35,9.16],[30.51,2.76],[28.39,3.19],[25.36,5.49],[22.55,6.14],[18.43,7.58],[15.74,7.89],[12.17,7.59],[359.83,6.86],[354.99,5.63],[351.99,6.38],[350.09,5.38],[349.29,3.28],[351.73,1.26],[355.51,1.78],[356.6,3.49],[354.99,5.63]],[[349.29,3.28],[345.97,3.82]]]],["南魚座","PsA",[333,-29],[[[340.16,-27.04],[344.41,-29.62],[343.99,-32.54],[343.13,-32.88],[337.88,-32.35],[332.1,-32.99],[326.24,-33.03],[326.93,-30.9],[332.1,-32.99],[340.16,-27.04]]]],["船尾座","Pup",[111,-46],[[[99.44,-43.2],[109.29,-37.1],[113.85,-28.37],[114.71,-26.8],[117.32,-24.86],[119.21,-22.88],[121.89,-24.3],[120.9,-40],[122.38,-47.34]],[[117.32,-24.86],[117.02,-25.94],[115.95,-28.95],[113.85,-28.37]]]],["羅盤座","Pyx",[132,-24],[[[120.9,-40],[130.03,-35.31],[130.9,-33.19],[132.63,-27.71]]]],["網罟座","Ret",[55.5,-61],[[[63.61,-62.47],[64.12,-59.3],[59.69,-61.4],[56.05,-64.81],[63.61,-62.47]]]],["天箭座","Sge",[291,18],[[[295.02,18.01],[296.85,18.53],[299.69,19.49]],[[295.26,17.48],[296.85,18.53]]]],["人馬座","Sgr",[292.5,-34],[[[274.41,-36.76],[276.04,-34.38],[275.25,-29.83],[276.99,-25.42],[273.44,-21.06]],[[290.66,-44.46],[290.97,-40.62],[285.65,-29.88],[281.41,-26.99],[276.99,-25.42]],[[298.82,-41.87],[299.93,-35.28],[298.96,-26.3],[294.18,-24.88],[291.32,-24.51],[288.89,-25.26],[283.82,-26.3],[281.41,-26.99],[275.25,-29.83],[271.45,-30.42],[276.04,-34.38],[285.65,-29.88],[286.74,-27.67],[283.82,-26.3],[286.17,-21.74],[287.44,-21.02],[289.41,-18.95],[290.42,-17.85],[290.43,-15.95]],[[286.17,-21.74],[284.43,-21.11],[283.54,-22.74],[283.82,-26.3]]]],["天蠍座","Sco",[249,-38],[[[239.71,-26.11],[240.08,-22.62],[241.36,-19.81]],[[240.08,-22.62],[245.3,-25.59],[247.35,-26.43],[248.97,-28.22],[252.54,-34.29],[252.97,-38.05],[253.65,-42.36],[258.04,-43.24],[264.33,-43],[266.9,-40.13],[265.62,-39.03],[263.4,-37.1]]]],["玉夫座","Scl",[1.5,-33],[[[14.65,-29.36],[357.23,-28.13],[349.71,-32.53],[353.24,-37.82]]]],["盾牌座","Sct",[282,-12.5],[[[278.8,-8.24],[281.79,-4.75],[280.57,-9.05],[277.3,-14.57],[278.8,-8.24]]]],["巨蛇座(頭)","Ser",[232.5,5],[[[236.55,15.42],[235.39,19.67],[237.18,18.14],[239.11,15.66],[236.55,15.42],[233.7,10.54],[236.07,6.43],[237.7,4.48],[243.59,-3.69]]]],["巨蛇座(尾)","Ser",[280.5,3],[[[257.59,-15.72],[264.4,-15.4],[269.76,-9.77],[270.77,-8.18],[275.33,-2.9],[284.05,4.2]]]],["六分儀座","Sex",[157.5,-7],[[[151.98,-0.37],[148.13,-8.1],[157.37,-2.74],[157.57,-0.64]]]],["金牛座","Tau",[54,15],[[[84.41,21.14],[68.98,16.51],[67.17,15.87],[64.95,15.63],[65.73,17.54],[67.15,19.18],[81.57,28.61]],[[64.95,15.63],[60.17,12.49],[51.79,9.73],[60.79,5.99]],[[51.79,9.73],[51.2,9.03],[54.22,0.4]]]],["望遠鏡座","Tel",[277.5,-54],[[[272.81,-45.95],[276.74,-45.97],[277.21,-49.07]]]],["三角座","Tri",[27,34],[[[28.27,29.58],[32.39,34.99],[34.33,33.85],[28.27,29.58]]]],["南三角座","TrA",[240,-67.5],[[[252.17,-69.03],[238.79,-63.43],[229.73,-68.68],[252.17,-69.03]]]],["杜鵑座","Tuc",[348,-64],[[[334.63,-60.26],[349.36,-58.24],[7.89,-62.96],[5.02,-64.87],[359.98,-65.58],[336.83,-64.97],[334.63,-60.26]]]],["大熊座","UMa",[165,48],[[[183.86,57.03],[165.93,61.75],[165.46,56.38],[178.46,53.69],[183.86,57.03],[193.51,55.96],[200.98,54.93],[206.89,49.31]],[[178.46,53.69],[176.51,47.78],[169.62,33.09],[169.55,31.53]],[[176.51,47.78],[167.42,44.5],[155.58,41.5]],[[167.42,44.5],[154.27,42.91]],[[165.93,61.75],[142.88,63.06],[127.57,60.72],[147.75,59.04],[165.46,56.38]],[[165.46,56.38],[148.03,54.06],[143.21,51.68],[134.8,48.04]],[[135.91,47.16],[143.21,51.68]]]],["小熊座","UMi",[226.5,68],[[[236.01,77.79],[244.38,75.76],[230.18,71.83],[222.68,74.16],[236.01,77.79],[251.49,82.04],[263.05,86.59],[37.95,89.26]]]],["船帆座","Vel",[143.25,-46],[[[131.18,-54.71],[140.53,-55.01],[149.22,-54.57],[161.69,-49.42],[153.68,-42.12],[142.68,-40.47],[137,-43.43],[122.38,-47.34]]]],["室女座","Vir",[199.5,-4],[[[176.46,6.53],[177.67,1.76],[184.98,-0.67],[190.42,-1.45],[197.49,-5.54],[201.3,-11.16],[214,-6],[220.77,-5.66]],[[195.54,10.96],[193.9,3.4],[190.42,-1.45]],[[197.49,-5.54],[203.67,-0.6],[210.41,1.54],[221.56,1.89]]]],["飛魚座","Vol",[111,-73],[[[135.61,-66.4],[126.43,-66.14],[121.98,-68.62],[109.21,-67.96],[107.19,-70.5],[121.98,-68.62],[135.61,-66.4]]]],["狐狸座","Vul",[295.5,21],[[[289.05,21.39],[292.18,24.66],[298.37,24.08],[300.28,27.75],[303.94,27.81]]]]]};
+
+      (() => {
+        "use strict";
+
+        const DEG = Math.PI / 180;
+        const RAD = 180 / Math.PI;
+        const OBLIQUITY = 23.4392911; // J2000 mean obliquity (deg)
+        const SIDEREAL_RATIO = 1.00273790935;
+
+        // DOM references
+        const htmlEl = document.documentElement;
+        const canvas = document.getElementById("planisphere");
+        const ctx = canvas.getContext("2d");
+
+        const modeColorBtn = document.getElementById("modeColorBtn");
+        const modeMonoBtn = document.getElementById("modeMonoBtn");
+        const modeMeta = document.getElementById("modeMeta");
+
+        const latSlider = document.getElementById("latSlider");
+        const latNumInput = document.getElementById("latNumInput");
+        const latBigVal = document.getElementById("latBigVal");
+        const latHemLabel = document.getElementById("latHemLabel");
+        const poleIndicator = document.getElementById("poleIndicator");
+        const presetBtns = Array.from(document.querySelectorAll("[data-lat]"));
+
+        const dateInput = document.getElementById("dateInput");
+        const timeInput = document.getElementById("timeInput");
+        const nowBtn = document.getElementById("nowBtn");
+        const playBtn = document.getElementById("playBtn");
+        const speedBtns = Array.from(document.querySelectorAll("[data-speed]"));
+
+        const magTierBtns = Array.from(document.querySelectorAll("[data-max-mag]"));
+        const magCountMeta = document.getElementById("magCountMeta");
+        const legendHint = document.getElementById("legendHint");
+        const legendTierRows = Array.from(document.querySelectorAll("[data-legend-tier]"));
+        const chkConstellations = document.getElementById("chkConstellations");
+        const chkGrid = document.getElementById("chkGrid");
+        const chkCelestial = document.getElementById("chkCelestial");
+        const chkSun = document.getElementById("chkSun");
+        const chkStarNames = document.getElementById("chkStarNames");
+
+        const exportPngBtn = document.getElementById("exportPngBtn");
+        const hoverHud = document.getElementById("hoverHud");
+
+        const roLat = document.getElementById("roLat");
+        const roPole = document.getElementById("roPole");
+        const roDateTime = document.getElementById("roDateTime");
+        const roLst = document.getElementById("roLst");
+        const lstMeta = document.getElementById("lstMeta");
+
+        // Precomputed star count totals per maxMagTier
+        const TIER_TOTALS = { 1: 0, 2: 0, 3: 0, 4: 0 };
+        for (const st of SKY_DATA.stars) {
+          const t = getMagTier(st[2]);
+          for (let k = t; k <= 4; k++) TIER_TOTALS[k]++;
+        }
+
+        // App State
+        const state = {
+          lat: 25.0,
+          jd: jdFromLocalDateTime(2026, 12, 22, 21, 0),
+          theme: "color", // "color" | "mono"
+          maxMagTier: 4, // 1 | 2 | 3 | 4
+          showConstellations: true,
+          showGrid: true,
+          showCelestial: true,
+          showSun: true,
+          showStarNames: true,
+          playing: false,
+          speedMinPerSec: 15,
+        };
+
+        // Cached canvas metrics for hit-testing & drag
+        let view = {
+          width: 800,
+          height: 800,
+          dpr: 1,
+          cx: 400,
+          cy: 400,
+          rDisk: 300,
+        };
+
+        let lastFrameTime = null;
+        let isDragging = false;
+        let prevPointerAngle = 0;
+        let hoverPoint = null;
+        let projectedStarsCache = []; // { x, y, r, star, magTier, alt, az }
+
+        // --- Astronomy Math Helpers ---
+        function norm360(deg) {
+          return ((deg % 360) + 360) % 360;
+        }
+
+        function wrapPi(rad) {
+          let a = rad;
+          while (a > Math.PI) a -= 2 * Math.PI;
+          while (a < -Math.PI) a += 2 * Math.PI;
+          return a;
+        }
+
+        // Treat input YYYY-MM-DD HH:MM directly as Local Mean Solar Time (longitude = 0 reference)
+        function jdFromLocalDateTime(year, month, day, hour, minute) {
+          let y = year;
+          let m = month;
+          if (m <= 2) {
+            y -= 1;
+            m += 12;
+          }
+          const A = Math.floor(y / 100);
+          const B = 2 - A + Math.floor(A / 4);
+          const dayFrac = (hour + minute / 60) / 24;
+          return (
+            Math.floor(365.25 * (y + 4716)) +
+            Math.floor(30.6001 * (m + 1)) +
+            day +
+            dayFrac +
+            B -
+            1524.5
+          );
+        }
+
+        function dateTimeFromJD(jd) {
+          const z = Math.floor(jd + 0.5);
+          const f = jd + 0.5 - z;
+          let a = z;
+          if (z >= 2299161) {
+            const alpha = Math.floor((z - 1867216.25) / 36524.25);
+            a = z + 1 + alpha - Math.floor(alpha / 4);
+          }
+          const b = a + 1524;
+          const c = Math.floor((b - 122.1) / 365.25);
+          const d = Math.floor(365.25 * c);
+          const e = Math.floor((b - d) / 30.6001);
+          const dayFloat = b - d - Math.floor(30.6001 * e) + f;
+          const day = Math.floor(dayFloat);
+          const frac = dayFloat - day;
+          const totalMin = Math.round(frac * 1440);
+          let hour = Math.floor(totalMin / 60);
+          let minute = totalMin % 60;
+          let carryDay = 0;
+          if (hour >= 24) {
+            hour -= 24;
+            carryDay = 1;
+          }
+          const month = e < 14 ? e - 1 : e - 13;
+          const year = month > 2 ? c - 4716 : c - 4715;
+          if (carryDay) {
+            const dt = new Date(Date.UTC(year, month - 1, day + 1, hour, minute));
+            return {
+              year: dt.getUTCFullYear(),
+              month: dt.getUTCMonth() + 1,
+              day: dt.getUTCDate(),
+              hour: dt.getUTCHours(),
+              minute: dt.getUTCMinutes(),
+            };
+          }
+          return { year, month, day, hour, minute };
+        }
+
+        // Mean Sidereal Time (deg) for local mean solar time at reference meridian
+        function lstDegFromJD(jd) {
+          const d = jd - 2451545.0;
+          return norm360(280.46061837 + 360.98564736629 * d);
+        }
+
+        // Approximate true apparent solar equatorial position (accurate to < 0.05 deg)
+        function sunEquatorialFromJD(jd) {
+          const n = jd - 2451545.0;
+          const L = norm360(280.46 + 0.9856474 * n);
+          const g = norm360(357.528 + 0.9856003 * n) * DEG;
+          const lambda = norm360(L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+          const lr = lambda * DEG;
+          const eps = OBLIQUITY * DEG;
+          const ra = norm360(Math.atan2(Math.cos(eps) * Math.sin(lr), Math.cos(lr)) * RAD);
+          const dec = Math.asin(Math.sin(eps) * Math.sin(lr)) * RAD;
+          return { ra, dec, lambda };
+        }
+
+        function eclipticToEquatorial(lambdaDeg) {
+          const lr = lambdaDeg * DEG;
+          const eps = OBLIQUITY * DEG;
+          const ra = norm360(Math.atan2(Math.cos(eps) * Math.sin(lr), Math.cos(lr)) * RAD);
+          const dec = Math.asin(Math.sin(eps) * Math.sin(lr)) * RAD;
+          return { ra, dec };
+        }
+
+        // Spherical conversion: Horizontal (alt, az clockwise from N) -> (H, dec) in degrees
+        function altAzToHDec(altDeg, azDeg, latDeg) {
+          const a = altDeg * DEG;
+          const A = azDeg * DEG;
+          const phi = latDeg * DEG;
+          const sinDec = Math.max(
+            -1,
+            Math.min(1, Math.sin(a) * Math.sin(phi) + Math.cos(a) * Math.cos(phi) * Math.cos(A))
+          );
+          const dec = Math.asin(sinDec) * RAD;
+          const h = Math.atan2(
+            -Math.cos(a) * Math.sin(A),
+            Math.sin(a) * Math.cos(phi) - Math.cos(a) * Math.sin(phi) * Math.cos(A)
+          ) * RAD;
+          return { h, dec };
+        }
+
+        // Spherical conversion: (H, dec) -> Horizontal (alt, az clockwise from N) in degrees
+        function hDecToAltAz(hDeg, decDeg, latDeg) {
+          const H = hDeg * DEG;
+          const d = decDeg * DEG;
+          const phi = latDeg * DEG;
+          const sinAlt = Math.max(
+            -1,
+            Math.min(1, Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.cos(H))
+          );
+          const alt = Math.asin(sinAlt) * RAD;
+          const az = norm360(
+            Math.atan2(
+              -Math.cos(d) * Math.sin(H),
+              Math.sin(d) * Math.cos(phi) - Math.cos(d) * Math.sin(phi) * Math.cos(H)
+            ) * RAD
+          );
+          return { alt, az };
+        }
+
+        // Polar Azimuthal Equidistant Projection (0..180 deg polar distance mapped to 0..rDisk)
+        // North mode (lat >= 0): NCP center, East LEFT, West RIGHT, South BOTTOM, North TOP (diurnal motion CCW)
+        // South mode (lat < 0):  SCP center, West LEFT, East RIGHT, North BOTTOM, South TOP (diurnal motion CW)
+        function projectHDec(hDeg, decDeg, latDeg, cx, cy, rDisk) {
+          const isSouth = latDeg < 0;
+          const p = isSouth ? 90 + decDeg : 90 - decDeg;
+          const r = (p / 180) * rDisk;
+          const H = hDeg * DEG;
+          const x = isSouth ? cx - r * Math.sin(H) : cx + r * Math.sin(H);
+          const y = cy + r * Math.cos(H);
+          return { x, y, r, p };
+        }
+
+        function unprojectXY(x, y, latDeg, cx, cy, rDisk) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const r = Math.hypot(dx, dy);
+          if (r > rDisk) return null;
+          const p = (r / rDisk) * 180;
+          const isSouth = latDeg < 0;
+          const dec = isSouth ? p - 90 : 90 - p;
+          const h = (isSouth ? Math.atan2(-dx, dy) : Math.atan2(dx, dy)) * RAD;
+          return { h, dec, p, r };
+        }
+
+        // Physical star color from B-V index using Ballesteros formula + blackbody RGB curve
+        function bvToKelvin(bv) {
+          const clamped = Math.max(-0.4, Math.min(2.0, bv));
+          return 4600 * (1 / (0.92 * clamped + 1.7) + 1 / (0.92 * clamped + 0.62));
+        }
+
+        function bvToRgb(bv) {
+          const T = bvToKelvin(bv) / 100;
+          let r, g, b;
+          if (T <= 66) {
+            r = 255;
+            g = 99.4708025861 * Math.log(Math.max(1, T)) - 161.1195681661;
+            if (T <= 19) b = 0;
+            else b = 138.5177312231 * Math.log(T - 10) - 305.0447927307;
+          } else {
+            r = 329.698727446 * Math.pow(T - 60, -0.1332047592);
+            g = 288.1221695283 * Math.pow(T - 60, -0.0755148492);
+            b = 255;
+          }
+          // Slightly lift saturation floor so stars glow naturally against midnight blue
+          const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+          r = clamp(r);
+          g = clamp(g);
+          b = clamp(b);
+          const mix = (c, target, t) => Math.round(c + (target - c) * t);
+          return `rgb(${mix(r, 255, 0.14)}, ${mix(g, 255, 0.12)}, ${mix(b, 255, 0.14)})`;
+        }
+
+        // Magnitude tiers (1..4)
+        function getMagTier(mag) {
+          if (mag <= 1.5) return 1;
+          if (mag <= 2.5) return 2;
+          if (mag <= 3.5) return 3;
+          return 4;
+        }
+
+        function getMagRadius(tier, rDisk) {
+          const scale = Math.max(0.76, Math.min(1.18, rDisk / 310));
+          switch (tier) {
+            case 1:
+              return 4.4 * scale;
+            case 2:
+              return 3.0 * scale;
+            case 3:
+              return 1.9 * scale;
+            default:
+              return 1.15 * scale;
+          }
+        }
+
+        // Formatting helpers
+        function pad2(n) {
+          return String(Math.floor(n)).padStart(2, "0");
+        }
+
+        function formatLatShort(lat) {
+          if (Math.abs(lat) < 0.05) return "0.0°";
+          return `${Math.abs(lat).toFixed(1)}°${lat > 0 ? "N" : "S"}`;
+        }
+
+        function formatHoursHM(deg) {
+          const hTotal = norm360(deg) / 15;
+          let h = Math.floor(hTotal);
+          let m = Math.round((hTotal - h) * 60);
+          if (m === 60) {
+            h = (h + 1) % 24;
+            m = 0;
+          }
+          return `${pad2(h)}:${pad2(m)}`;
+        }
+
+        function formatRA(deg) {
+          const hTotal = norm360(deg) / 15;
+          const h = Math.floor(hTotal);
+          const m = Math.floor((hTotal - h) * 60);
+          return `${pad2(h)}h${pad2(m)}m`;
+        }
+
+        function formatDec(deg) {
+          const sign = deg >= 0 ? "+" : "-";
+          return `${sign}${Math.abs(deg).toFixed(1)}°`;
+        }
+
+        function azToCardinal(az) {
+          const dirs = ["北 N", "東北 NE", "東 E", "東南 SE", "南 S", "西南 SW", "西 W", "西北 NW"];
+          return dirs[Math.round(norm360(az) / 45) % 8];
+        }
+
+        // Adaptive screen-space curve sampler: recursively subdivides segments that stretch
+        // rapidly near celestial pole singularities (e.g. horizon at lat = 0.1°~2° or alt ≈ |lat|)
+        function traceAdaptiveCurve(c, fn, t0, t1, initialSegs, maxStepPx, maxDepth, closed) {
+          c.beginPath();
+          const startPt = fn(t0);
+          c.moveTo(startPt.x, startPt.y);
+          function subdivide(a, pa, b, pb, depth) {
+            const dist = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+            if (depth >= maxDepth || dist <= maxStepPx) {
+              c.lineTo(pb.x, pb.y);
+              return;
+            }
+            const mid = (a + b) * 0.5;
+            const pm = fn(mid);
+            subdivide(a, pa, mid, pm, depth + 1);
+            subdivide(mid, pm, b, pb, depth + 1);
+          }
+          let prevT = t0;
+          let prevP = startPt;
+          for (let i = 1; i <= initialSegs; i++) {
+            const nextT = t0 + ((t1 - t0) * i) / initialSegs;
+            const nextP = fn(nextT);
+            subdivide(prevT, prevP, nextT, nextP, 0);
+            prevT = nextT;
+            prevP = nextP;
+          }
+          if (closed) c.closePath();
+        }
+
+        // Build closed horizon aperture path (exact semicircle at Equator, smooth adaptive curve everywhere else)
+        function buildHorizonPath(c, latDeg, cx, cy, rDisk) {
+          if (Math.abs(latDeg) < 0.05) {
+            c.beginPath();
+            // At Equator: NCP (center) sits straight on top diameter between E(-R,0) and W(+R,0).
+            // Entire visible hemisphere occupies lower semicircle y >= cy.
+            c.moveTo(cx - rDisk, cy);
+            c.lineTo(cx + rDisk, cy);
+            c.arc(cx, cy, rDisk, 0, Math.PI, false);
+            c.closePath();
+            return;
+          }
+          const maxStep = Math.max(2.5, Math.min(4.5, rDisk / 80));
+          traceAdaptiveCurve(
+            c,
+            az => {
+              const { h, dec } = altAzToHDec(0, az, latDeg);
+              return projectHDec(h, dec, latDeg, cx, cy, rDisk);
+            },
+            0,
+            360,
+            180,
+            maxStep,
+            14,
+            true
+          );
+        }
+
+        // Check if two screen boxes collide
+        function boxesOverlap(a, b, pad = 2) {
+          return !(
+            a.x + a.w + pad < b.x ||
+            a.x > b.x + b.w + pad ||
+            a.y + a.h + pad < b.y ||
+            a.y > b.y + b.h + pad
+          );
+        }
+
+        // Core drawing routine (also reused for high-res PNG export!)
+        function renderScene(c, width, height, targetDpr, saveHitCache) {
+          c.save();
+          c.setTransform(targetDpr, 0, 0, targetDpr, 0, 0);
+
+          const isMono = state.theme === "mono";
+          const lat = state.lat;
+          const isSouth = lat < 0;
+          const lstDeg = lstDegFromJD(state.jd);
+          const dt = dateTimeFromJD(state.jd);
+          const sun = sunEquatorialFromJD(state.jd);
+
+          const cx = width / 2;
+          const cy = height / 2;
+          const bezelOuterMargin = Math.max(78, Math.min(92, Math.min(width, height) * 0.105));
+          const rDisk = Math.max(120, Math.min(width, height) / 2 - bezelOuterMargin);
+          const rDateOuter = rDisk + 24;
+          const rTimeOuter = rDisk + 50;
+
+          if (saveHitCache) {
+            view = { width, height, dpr: targetDpr, cx, cy, rDisk };
+            projectedStarsCache = [];
+          }
+
+          // Theme Palette
+          const pal = isMono
+            ? {
+                pageBg: "#FFFFFF",
+                bezelBg: "#FFFFFF",
+                dateRingBg: "#FFFFFF",
+                timeRingBg: "#FFFFFF",
+                skyBgInner: "#FFFFFF",
+                skyBgOuter: "#FFFFFF",
+                maskOutside: "#FFFFFF",
+                ringStroke: "#000000",
+                ringTick: "#000000",
+                ringText: "#000000",
+                pointerFill: "#000000",
+                horizonStroke: "#000000",
+                gridLine: "rgba(0,0,0,0.28)",
+                gridCardinal: "rgba(0,0,0,0.52)",
+                gridText: "#000000",
+                equatorStroke: "#000000",
+                eclipticStroke: "#000000",
+                constLine: "rgba(0,0,0,0.48)",
+                constText: "#000000",
+                starName: "#000000",
+                starHalo: null,
+                poleStroke: "#000000",
+                cardinalText: "#000000",
+                cardinalBg: "#FFFFFF",
+                sunStroke: "#000000",
+                sunFill: "#FFFFFF",
+                altLabelBg: "#FFFFFF",
+              }
+            : {
+                pageBg: "#070a10",
+                bezelBg: "#0d1320",
+                dateRingBg: "#0b111d",
+                timeRingBg: "#111827",
+                skyBgInner: "#08142b",
+                skyBgOuter: "#030712",
+                maskOutside: "#0b101b",
+                ringStroke: "#2b3952",
+                ringTick: "#7f92b2",
+                ringText: "#c6d3e8",
+                pointerFill: "#38bdf8",
+                horizonStroke: "#7dd3fc",
+                gridLine: "rgba(148, 184, 230, 0.2)",
+                gridCardinal: "rgba(148, 184, 230, 0.36)",
+                gridText: "rgba(186, 211, 245, 0.78)",
+                equatorStroke: "rgba(56, 189, 248, 0.65)",
+                eclipticStroke: "#f59e0b",
+                constLine: "rgba(147, 197, 253, 0.42)",
+                constText: "rgba(165, 200, 240, 0.80)",
+                starName: "#f1f5f9",
+                starHalo: "rgba(255,255,255,0.22)",
+                poleStroke: "rgba(125, 211, 252, 0.7)",
+                cardinalText: "#e0f2fe",
+                cardinalBg: "#0b101b",
+                sunStroke: "#fbbf24",
+                sunFill: "rgba(251, 191, 36, 0.25)",
+                altLabelBg: "rgba(5, 11, 24, 0.78)",
+              };
+
+          // 1. Background
+          c.fillStyle = pal.pageBg;
+          c.fillRect(0, 0, width, height);
+
+          // 2. Fixed Outer Time Ring
+          c.beginPath();
+          c.arc(cx, cy, rTimeOuter, 0, Math.PI * 2);
+          c.fillStyle = pal.timeRingBg;
+          c.fill();
+          c.strokeStyle = pal.ringStroke;
+          c.lineWidth = isMono ? 1.2 : 1;
+          c.stroke();
+
+          // Hour ticks & labels (00..23)
+          c.save();
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          for (let q = 0; q < 96; q++) {
+            const hourFloat = q / 4;
+            const H = hourFloat * 15 * DEG;
+            const isHour = q % 4 === 0;
+            const isHalf = q % 2 === 0;
+            const sx = isSouth ? -Math.sin(H) : Math.sin(H);
+            const sy = Math.cos(H);
+            const tickIn = rDateOuter;
+            const tickOut = isHour ? rDateOuter + 9 : isHalf ? rDateOuter + 6 : rDateOuter + 3.5;
+            c.beginPath();
+            c.moveTo(cx + sx * tickIn, cy + sy * tickIn);
+            c.lineTo(cx + sx * tickOut, cy + sy * tickOut);
+            c.strokeStyle = pal.ringTick;
+            c.lineWidth = isHour ? 1.2 : 0.7;
+            c.stroke();
+
+            if (isHour) {
+              const hr = q / 4;
+              const lr = rDateOuter + 17.5;
+              const lx = cx + sx * lr;
+              const ly = cy + sy * lr;
+              const labelText = hr === 0 ? "00" : pad2(hr);
+              c.save();
+              c.translate(lx, ly);
+              c.font = `${hr % 6 === 0 ? "700" : "500"} ${Math.max(9.5, Math.min(11.5, rDisk * 0.036))}px "IBM Plex Mono", ui-monospace, monospace`;
+              c.fillStyle = pal.ringText;
+              c.fillText(labelText, 0, 0);
+              c.restore();
+            }
+          }
+          c.restore();
+
+          // Subtle time reference cue labels just outside time ring
+          const timeCues = [
+            { h: 0, text: "午夜 0時" },
+            { h: 6, text: "清晨 6時" },
+            { h: 12, text: "正午 12時" },
+            { h: 18, text: "傍晚 18時" },
+          ];
+          c.save();
+          c.font = `500 ${Math.max(10, Math.min(11.5, rDisk * 0.035))}px "Noto Sans TC", "PingFang TC", sans-serif`;
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillStyle = pal.ringText;
+          for (const cue of timeCues) {
+            const H = cue.h * 15 * DEG;
+            const sx = isSouth ? -Math.sin(H) : Math.sin(H);
+            const sy = Math.cos(H);
+            const cr = rTimeOuter + 12;
+            c.fillText(cue.text, cx + sx * cr, cy + sy * cr);
+          }
+          c.restore();
+
+          // 3. Rotating Inner Date Ring
+          c.beginPath();
+          c.arc(cx, cy, rDateOuter, 0, Math.PI * 2);
+          c.fillStyle = pal.dateRingBg;
+          c.fill();
+          c.strokeStyle = pal.ringStroke;
+          c.lineWidth = isMono ? 1.2 : 1;
+          c.stroke();
+
+          // Render exact calendar date ticks synced to LST
+          const year = dt.year;
+          const daysInMonth = [31, (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+          c.save();
+          for (let m = 1; m <= 12; m++) {
+            const dim = daysInMonth[m - 1];
+            for (let d = 1; d <= dim; d++) {
+              const showTick = d === 1 || d % 5 === 0;
+              if (!showTick) continue;
+              const raDate = lstDegFromJD(jdFromLocalDateTime(year, m, d, 0, 0));
+              const hDate = lstDeg - raDate;
+              const H = hDate * DEG;
+              const sx = isSouth ? -Math.sin(H) : Math.sin(H);
+              const sy = Math.cos(H);
+              const isFirst = d === 1;
+              const tickOut = rDateOuter;
+              const tickIn = isFirst ? rDateOuter - 9 : d % 10 === 0 ? rDateOuter - 6 : rDateOuter - 4;
+              c.beginPath();
+              c.moveTo(cx + sx * tickIn, cy + sy * tickIn);
+              c.lineTo(cx + sx * tickOut, cy + sy * tickOut);
+              c.strokeStyle = pal.ringTick;
+              c.lineWidth = isFirst ? 1.3 : 0.7;
+              c.stroke();
+            }
+
+            // Month label centered at day 15
+            const raMid = lstDegFromJD(jdFromLocalDateTime(year, m, 15, 0, 0));
+            const hMid = lstDeg - raMid;
+            const H = hMid * DEG;
+            const sx = isSouth ? -Math.sin(H) : Math.sin(H);
+            const sy = Math.cos(H);
+            const mr = rDisk + 10.5;
+            c.save();
+            c.translate(cx + sx * mr, cy + sy * mr);
+            let rot = Math.atan2(sy, sx) + Math.PI / 2;
+            if (Math.cos(rot) < -0.1) rot += Math.PI;
+            c.rotate(rot);
+            c.font = `600 ${Math.max(9.5, Math.min(11, rDisk * 0.035))}px "Noto Sans TC", "PingFang TC", sans-serif`;
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            c.fillStyle = pal.ringText;
+            c.fillText(`${m}月`, 0, 0);
+            c.restore();
+          }
+          c.restore();
+
+          // Current time pointer triangle on the outer bezel pointing inward to current date!
+          const curHourFloat = dt.hour + dt.minute / 60;
+          const pH = curHourFloat * 15 * DEG;
+          const psx = isSouth ? -Math.sin(pH) : Math.sin(pH);
+          const psy = Math.cos(pH);
+          c.save();
+          c.translate(cx + psx * (rDateOuter + 0.5), cy + psy * (rDateOuter + 0.5));
+          c.rotate(Math.atan2(-psy, -psx));
+          c.beginPath();
+          c.moveTo(5, 0);
+          c.lineTo(-4.5, -4.5);
+          c.lineTo(-4.5, 4.5);
+          c.closePath();
+          c.fillStyle = pal.pointerFill;
+          c.fill();
+          c.restore();
+
+          // 4. Outer mask ring inside Date Ring (beyond Horizon)
+          c.beginPath();
+          c.arc(cx, cy, rDisk, 0, Math.PI * 2);
+          c.fillStyle = pal.maskOutside;
+          c.fill();
+          c.strokeStyle = pal.ringStroke;
+          c.lineWidth = isMono ? 1.0 : 1.0;
+          c.stroke();
+
+          // 5. Clip to visible HORIZON aperture
+          c.save();
+          buildHorizonPath(c, lat, cx, cy, rDisk);
+          if (!isMono) {
+            const grad = c.createRadialGradient(cx, cy, rDisk * 0.05, cx, cy, rDisk);
+            grad.addColorStop(0, pal.skyBgInner);
+            grad.addColorStop(1, pal.skyBgOuter);
+            c.fillStyle = grad;
+          } else {
+            c.fillStyle = pal.skyBgInner;
+          }
+          c.fill();
+          c.clip();
+
+          // 5a. Azimuth & Altitude Graticule (方位線與等仰角線)
+          if (state.showGrid) {
+            c.save();
+            // Altitude circles every 15 deg (15, 30, 45, 60, 75) with adaptive subdivision
+            const graticuleStep = Math.max(3, Math.min(5, rDisk / 75));
+            for (const alt of [15, 30, 45, 60, 75]) {
+              traceAdaptiveCurve(
+                c,
+                az => {
+                  const { h, dec } = altAzToHDec(alt, az, lat);
+                  return projectHDec(h, dec, lat, cx, cy, rDisk);
+                },
+                0,
+                360,
+                120,
+                graticuleStep,
+                12,
+                true
+              );
+              c.strokeStyle = pal.gridLine;
+              c.lineWidth = isMono ? 0.7 : 0.8;
+              c.setLineDash(isMono ? [3, 3] : []);
+              c.stroke();
+            }
+            c.setLineDash([]);
+
+            // Azimuth vertical circles every 30 deg (stopping at alt=75 except cardinal axes)
+            for (let az = 0; az < 360; az += 30) {
+              const isCard = az % 90 === 0;
+              const maxAlt = isCard ? 90 : 75;
+              traceAdaptiveCurve(
+                c,
+                alt => {
+                  const { h, dec } = altAzToHDec(alt, az, lat);
+                  return projectHDec(h, dec, lat, cx, cy, rDisk);
+                },
+                0,
+                maxAlt,
+                45,
+                graticuleStep,
+                12,
+                false
+              );
+              c.strokeStyle = isCard ? pal.gridCardinal : pal.gridLine;
+              c.lineWidth = isCard ? (isMono ? 0.85 : 0.9) : (isMono ? 0.55 : 0.65);
+              c.stroke();
+            }
+
+            // Zenith marker (+)
+            const zen = altAzToHDec(90, 0, lat);
+            const zp = projectHDec(zen.h, zen.dec, lat, cx, cy, rDisk);
+            c.strokeStyle = pal.gridCardinal;
+            c.lineWidth = 1.2;
+            c.beginPath();
+            c.moveTo(zp.x - 5, zp.y);
+            c.lineTo(zp.x + 5, zp.y);
+            c.moveTo(zp.x, zp.y - 5);
+            c.lineTo(zp.x, zp.y + 5);
+            c.stroke();
+
+            // Altitude labels along meridian toward the primary facing horizon (S in N-mode, N in S-mode)
+            const labelAz = isSouth ? 0 : 180;
+            c.font = `500 ${Math.max(8.5, Math.min(10, rDisk * 0.031))}px "IBM Plex Mono", ui-monospace, monospace`;
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            for (const alt of [15, 30, 45, 60, 75]) {
+              const pt = altAzToHDec(alt, labelAz, lat);
+              const pp = projectHDec(pt.h, pt.dec, lat, cx, cy, rDisk);
+              const text = `${alt}°`;
+              const tw = c.measureText(text).width + 4;
+              c.fillStyle = pal.altLabelBg;
+              c.fillRect(pp.x - tw / 2, pp.y - 5.5, tw, 11);
+              c.fillStyle = pal.gridText;
+              c.fillText(text, pp.x, pp.y + 0.5);
+            }
+            c.restore();
+          }
+
+          // 5b. Celestial Equator & Ecliptic (天球赤道與黃道)
+          if (state.showCelestial) {
+            c.save();
+            // Celestial Equator (exact circle at radius 0.5 * rDisk)
+            c.beginPath();
+            c.arc(cx, cy, rDisk * 0.5, 0, Math.PI * 2);
+            c.strokeStyle = pal.equatorStroke;
+            c.lineWidth = isMono ? 1.1 : 1.15;
+            c.setLineDash([]);
+            c.stroke();
+
+            // Ecliptic curve
+            c.beginPath();
+            for (let lam = 0; lam <= 360; lam += 2) {
+              const eq = eclipticToEquatorial(lam);
+              const pt = projectHDec(lstDeg - eq.ra, eq.dec, lat, cx, cy, rDisk);
+              if (lam === 0) c.moveTo(pt.x, pt.y);
+              else c.lineTo(pt.x, pt.y);
+            }
+            c.closePath();
+            c.strokeStyle = pal.eclipticStroke;
+            c.lineWidth = isMono ? 1.15 : 1.25;
+            c.setLineDash([6, 4]);
+            c.stroke();
+            c.setLineDash([]);
+
+            // Equinox / Solstice markers
+            const points = [
+              { lam: 0, label: "春分" },
+              { lam: 90, label: "夏至" },
+              { lam: 180, label: "秋分" },
+              { lam: 270, label: "冬至" },
+            ];
+            c.font = `600 ${Math.max(8.5, Math.min(10, rDisk * 0.031))}px "Noto Sans TC", "PingFang TC", sans-serif`;
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            for (const mk of points) {
+              const eq = eclipticToEquatorial(mk.lam);
+              const hDeg = lstDeg - eq.ra;
+              const { alt } = hDecToAltAz(hDeg, eq.dec, lat);
+              if (alt < 2) continue;
+              const pt = projectHDec(hDeg, eq.dec, lat, cx, cy, rDisk);
+              c.beginPath();
+              c.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+              c.fillStyle = pal.eclipticStroke;
+              c.fill();
+              c.fillStyle = pal.eclipticStroke;
+              c.fillText(mk.label, pt.x, pt.y - 9);
+            }
+            c.restore();
+          }
+
+          // 5c. Constellation Lines (88 IAU)
+          if (state.showConstellations) {
+            c.save();
+            c.strokeStyle = pal.constLine;
+            c.lineWidth = isMono ? 0.75 : 0.85;
+            c.lineJoin = "round";
+            c.lineCap = "round";
+            for (const con of SKY_DATA.cons) {
+              const segs = con[3];
+              for (const poly of segs) {
+                if (poly.length < 2) continue;
+                c.beginPath();
+                let first = true;
+                for (let i = 0; i < poly.length; i++) {
+                  const [ra, dec] = poly[i];
+                  const pt = projectHDec(lstDeg - ra, dec, lat, cx, cy, rDisk);
+                  if (first) {
+                    c.moveTo(pt.x, pt.y);
+                    first = false;
+                  } else {
+                    const prev = poly[i - 1];
+                    const dRa = Math.abs((((ra - prev[0]) + 540) % 360) - 180);
+                    const dDec = Math.abs(dec - prev[1]);
+                    // Subdivide longer arcs slightly for accurate projection curvature
+                    const segDist = Math.hypot(dRa, dDec);
+                    if (segDist > 12) {
+                      const steps = Math.ceil(segDist / 6);
+                      const pRa = prev[0];
+                      const pDec = prev[1];
+                      const sRa = ((((ra - pRa) + 540) % 360) - 180);
+                      for (let s = 1; s <= steps; s++) {
+                        const t = s / steps;
+                        const ir = norm360(pRa + sRa * t);
+                        const id = pDec + (dec - pDec) * t;
+                        const ipt = projectHDec(lstDeg - ir, id, lat, cx, cy, rDisk);
+                        c.lineTo(ipt.x, ipt.y);
+                      }
+                    } else {
+                      c.lineTo(pt.x, pt.y);
+                    }
+                  }
+                }
+                c.stroke();
+              }
+            }
+            c.restore();
+          }
+
+          // 5d. Stars (sorted faint -> bright so bright stars sit cleanly on top)
+          const stars = SKY_DATA.stars;
+          const visibleFirstMag = [];
+          for (let i = stars.length - 1; i >= 0; i--) {
+            const st = stars[i];
+            const [ra, dec, mag, bv, zhName] = st;
+            const tier = getMagTier(mag);
+            if (tier > state.maxMagTier) continue;
+            const hDeg = lstDeg - ra;
+            const { alt, az } = hDecToAltAz(hDeg, dec, lat);
+            if (alt < -0.5) continue;
+            const pt = projectHDec(hDeg, dec, lat, cx, cy, rDisk);
+            const radius = getMagRadius(tier, rDisk);
+
+            if (!isMono) {
+              const color = bvToRgb(bv);
+              if (tier === 1) {
+                const glow = c.createRadialGradient(pt.x, pt.y, radius * 0.2, pt.x, pt.y, radius * 2.5);
+                glow.addColorStop(0, color);
+                glow.addColorStop(0.45, color.replace("rgb(", "rgba(").replace(")", ", 0.35)"));
+                glow.addColorStop(1, "rgba(0,0,0,0)");
+                c.beginPath();
+                c.arc(pt.x, pt.y, radius * 2.5, 0, Math.PI * 2);
+                c.fillStyle = glow;
+                c.fill();
+              }
+              c.beginPath();
+              c.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+              c.fillStyle = color;
+              c.fill();
+            } else {
+              c.beginPath();
+              c.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+              c.fillStyle = "#000000";
+              c.fill();
+            }
+
+            if (tier === 1 && zhName && alt >= 0.8) {
+              visibleFirstMag.push({ x: pt.x, y: pt.y, r: radius, name: zhName, mag });
+            }
+
+            if (saveHitCache) {
+              projectedStarsCache.push({ x: pt.x, y: pt.y, r: radius, star: st, tier, alt, az });
+            }
+          }
+
+          // 5e. Celestial Pole Marker (center of inner disk)
+          if (Math.abs(lat) > 0.5) {
+            c.save();
+            c.strokeStyle = pal.poleStroke;
+            c.lineWidth = 1;
+            c.beginPath();
+            c.arc(cx, cy, 4.5, 0, Math.PI * 2);
+            c.stroke();
+            c.restore();
+          }
+
+          // 5f. Sun marker on ecliptic
+          if (state.showSun) {
+            const hSun = lstDeg - sun.ra;
+            const { alt } = hDecToAltAz(hSun, sun.dec, lat);
+            if (alt >= -1) {
+              const sp = projectHDec(hSun, sun.dec, lat, cx, cy, rDisk);
+              c.save();
+              c.beginPath();
+              c.arc(sp.x, sp.y, 6, 0, Math.PI * 2);
+              c.fillStyle = pal.sunFill;
+              c.fill();
+              c.strokeStyle = pal.sunStroke;
+              c.lineWidth = 1.5;
+              c.stroke();
+              c.beginPath();
+              c.arc(sp.x, sp.y, 1.8, 0, Math.PI * 2);
+              c.fillStyle = pal.sunStroke;
+              c.fill();
+              c.font = `600 ${Math.max(9, Math.min(10.5, rDisk * 0.032))}px "Noto Sans TC", "PingFang TC", sans-serif`;
+              c.textAlign = "left";
+              c.textBaseline = "middle";
+              c.fillText("太陽", sp.x + 9, sp.y);
+              c.restore();
+            }
+          }
+
+          // 5g. Text Labels inside Horizon (1st-mag star names FIRST for priority, then constellation names)
+          const occupiedBoxes = [];
+          if (state.showStarNames) {
+            const fontSize = Math.max(10, Math.min(12, rDisk * 0.038));
+            c.save();
+            c.font = `700 ${fontSize}px "Noto Sans TC", "PingFang TC", sans-serif`;
+            c.textAlign = "left";
+            c.textBaseline = "top";
+            for (const s of visibleFirstMag) {
+              const tw = c.measureText(s.name).width;
+              const th = fontSize + 1;
+              const gap = s.r + 3.5;
+              const candidates = [
+                { x: s.x + gap, y: s.y - th / 2 },
+                { x: s.x - gap - tw, y: s.y - th / 2 },
+                { x: s.x - tw / 2, y: s.y - gap - th },
+                { x: s.x - tw / 2, y: s.y + gap },
+                { x: s.x + gap * 0.8, y: s.y - gap * 0.8 - th },
+                { x: s.x + gap * 0.8, y: s.y + gap * 0.8 },
+                { x: s.x - gap * 0.8 - tw, y: s.y - gap * 0.8 - th },
+                { x: s.x - gap * 0.8 - tw, y: s.y + gap * 0.8 },
+              ];
+              let chosen = candidates[0];
+              for (const cand of candidates) {
+                const box = { x: cand.x, y: cand.y, w: tw, h: th };
+                const collides = occupiedBoxes.some(b => boxesOverlap(box, b, 2));
+                if (!collides) {
+                  chosen = cand;
+                  break;
+                }
+              }
+              occupiedBoxes.push({ x: chosen.x, y: chosen.y, w: tw, h: th });
+
+              // Halo outline for effortless readability over grid/constellation lines
+              c.lineWidth = 3;
+              c.lineJoin = "round";
+              c.strokeStyle = isMono ? "#FFFFFF" : "rgba(4, 9, 22, 0.88)";
+              c.strokeText(s.name, chosen.x, chosen.y);
+              c.fillStyle = pal.starName;
+              c.fillText(s.name, chosen.x, chosen.y);
+            }
+            c.restore();
+          }
+
+          if (state.showConstellations) {
+            const cFontSize = Math.max(8.5, Math.min(10.5, rDisk * 0.032));
+            c.save();
+            c.font = `500 ${cFontSize}px "Noto Sans TC", "PingFang TC", sans-serif`;
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            for (const con of SKY_DATA.cons) {
+              const zh = con[0];
+              const [ra, dec] = con[2];
+              const hDeg = lstDeg - ra;
+              const { alt } = hDecToAltAz(hDeg, dec, lat);
+              if (alt < 7) continue;
+              const pt = projectHDec(hDeg, dec, lat, cx, cy, rDisk);
+              const tw = c.measureText(zh).width;
+              const box = { x: pt.x - tw / 2, y: pt.y - cFontSize / 2, w: tw, h: cFontSize };
+              if (occupiedBoxes.some(b => boxesOverlap(box, b, 3))) continue;
+              occupiedBoxes.push(box);
+
+              c.lineWidth = 2.6;
+              c.lineJoin = "round";
+              c.strokeStyle = isMono ? "#FFFFFF" : "rgba(4, 9, 22, 0.82)";
+              c.strokeText(zh, pt.x, pt.y);
+              c.fillStyle = pal.constText;
+              c.fillText(zh, pt.x, pt.y);
+            }
+            c.restore();
+          }
+
+          // End horizon clip
+          c.restore();
+
+          // 6. Crisp Horizon Border Ring (drawn unclipped right on top of the aperture edge)
+          buildHorizonPath(c, lat, cx, cy, rDisk);
+          c.strokeStyle = pal.horizonStroke;
+          c.lineWidth = isMono ? 1.8 : 1.75;
+          c.stroke();
+
+          // 7. Dynamic Cardinal Direction Labels just outside Horizon Curve
+          const cardinals = [
+            { az: 0, label: "北 N" },
+            { az: 90, label: "東 E" },
+            { az: 180, label: "南 S" },
+            { az: 270, label: "西 W" },
+          ];
+          c.save();
+          const cardSize = Math.max(10.5, Math.min(12.5, rDisk * 0.039));
+          c.font = `700 ${cardSize}px "Noto Sans TC", "PingFang TC", sans-serif`;
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          for (const cd of cardinals) {
+            let px, py, nx, ny;
+            if (Math.abs(lat) < 0.05) {
+              // Exact Equator placement along semicircle
+              if (cd.az === 0) {
+                px = cx;
+                py = cy - 13;
+              } else if (cd.az === 90) {
+                px = cx - rDisk + 24;
+                py = cy - 13;
+              } else if (cd.az === 270) {
+                px = cx + rDisk - 24;
+                py = cy - 13;
+              } else {
+                px = cx;
+                py = cy + rDisk - 13;
+              }
+            } else {
+              const p0 = altAzToHDec(0, cd.az, lat);
+              const s0 = projectHDec(p0.h, p0.dec, lat, cx, cy, rDisk);
+              const pIn = altAzToHDec(3, cd.az, lat);
+              const sIn = projectHDec(pIn.h, pIn.dec, lat, cx, cy, rDisk);
+              const vx = s0.x - sIn.x;
+              const vy = s0.y - sIn.y;
+              const len = Math.hypot(vx, vy) || 1;
+              nx = vx / len;
+              ny = vy / len;
+              const outDist = 14;
+              px = s0.x + nx * outDist;
+              py = s0.y + ny * outDist;
+              // Keep label within inner date ring boundary if lat is near 0
+              const distFromCenter = Math.hypot(px - cx, py - cy);
+              if (distFromCenter > rDisk - 12) {
+                px = s0.x - nx * 14;
+                py = s0.y - ny * 14;
+              }
+            }
+            const tw = c.measureText(cd.label).width + 6;
+            c.fillStyle = pal.cardinalBg;
+            c.fillRect(px - tw / 2, py - cardSize * 0.58, tw, cardSize * 1.16);
+            c.fillStyle = pal.cardinalText;
+            c.fillText(cd.label, px, py + 0.5);
+          }
+          c.restore();
+
+          // 8. Center-mode quiet label at bottom-left inside canvas border
+          c.save();
+          const capSize = 11.5;
+          c.font = `500 ${capSize}px "Noto Sans TC", "PingFang TC", sans-serif`;
+          c.fillStyle = pal.ringText;
+          c.textAlign = "left";
+          c.textBaseline = "top";
+          c.fillText(
+            `${isSouth ? "南天球中心" : "北天球中心"} · 極方位等距投影 · ${formatLatShort(lat)}`,
+            16,
+            14
+          );
+          c.restore();
+
+          c.restore();
+        }
+
+        function resizeCanvas() {
+          const rect = canvas.parentElement.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.max(320, Math.floor(rect.width));
+          const h = Math.max(320, Math.floor(rect.height));
+          if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+          }
+          renderScene(ctx, w, h, dpr, true);
+        }
+
+        function draw() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = canvas.width / dpr;
+          const h = canvas.height / dpr;
+          renderScene(ctx, w, h, dpr, true);
+        }
+
+        // Sync UI readouts with state
+        function syncUI() {
+          const lat = state.lat;
+          const isSouth = lat < 0;
+          const absLat = Math.abs(lat).toFixed(1);
+          const hem = Math.abs(lat) < 0.05 ? "" : lat > 0 ? "N" : "S";
+          const poleText = isSouth ? "天球南極中心" : "天球北極中心";
+
+          latBigVal.textContent = `${absLat}°`;
+          latHemLabel.textContent = hem;
+          poleIndicator.textContent = poleText;
+          if (document.activeElement !== latNumInput) latNumInput.value = String(lat);
+          latSlider.value = String(lat);
+
+          for (const btn of presetBtns) {
+            const pLat = parseFloat(btn.getAttribute("data-lat"));
+            btn.classList.toggle("active", Math.abs(pLat - lat) < 0.05);
+          }
+
+          const dt = dateTimeFromJD(state.jd);
+          const dateStr = `${dt.year}-${pad2(dt.month)}-${pad2(dt.day)}`;
+          const timeStr = `${pad2(dt.hour)}:${pad2(dt.minute)}`;
+          if (document.activeElement !== dateInput) dateInput.value = dateStr;
+          if (document.activeElement !== timeInput) timeInput.value = timeStr;
+
+          const lstStr = formatHoursHM(lstDegFromJD(state.jd));
+          roLat.textContent = formatLatShort(lat);
+          roPole.textContent = poleText;
+          roDateTime.textContent = `${dateStr} ${timeStr}`;
+          roLst.textContent = `LST ${lstStr}`;
+          lstMeta.textContent = `LST ${lstStr}`;
+
+          playBtn.textContent = state.playing ? "暫停" : "播放周日運動";
+          playBtn.classList.toggle("active", state.playing);
+
+          const isMono = state.theme === "mono";
+          htmlEl.setAttribute("data-theme", state.theme);
+          modeColorBtn.classList.toggle("active", !isMono);
+          modeColorBtn.setAttribute("aria-pressed", String(!isMono));
+          modeMonoBtn.classList.toggle("active", isMono);
+          modeMonoBtn.setAttribute("aria-pressed", String(isMono));
+          modeMeta.textContent = isMono ? "白底黑線 / 適合列印" : "深空彩色 / B-V 星色";
+
+          for (const btn of magTierBtns) {
+            const t = Number(btn.getAttribute("data-max-mag"));
+            const active = t === state.maxMagTier;
+            btn.classList.toggle("active", active);
+            btn.setAttribute("aria-pressed", String(active));
+          }
+          magCountMeta.textContent = `${TIER_TOTALS[state.maxMagTier]} 顆`;
+          legendHint.textContent = state.maxMagTier === 1 ? "僅顯示 1 等星" : `視星等 1–${state.maxMagTier} 等`;
+          for (const row of legendTierRows) {
+            const t = Number(row.getAttribute("data-legend-tier"));
+            row.classList.toggle("dim", t > state.maxMagTier);
+          }
+        }
+
+        function setLatitude(val) {
+          const clamped = Math.max(-90, Math.min(90, Math.round(val * 2) / 2));
+          state.lat = clamped;
+          syncUI();
+          draw();
+        }
+
+        function setNow() {
+          const now = new Date();
+          state.jd = jdFromLocalDateTime(
+            now.getFullYear(),
+            now.getMonth() + 1,
+            now.getDate(),
+            now.getHours(),
+            now.getMinutes()
+          );
+          syncUI();
+          draw();
+        }
+
+        function updateHoverHud(clientX, clientY) {
+          const rect = canvas.getBoundingClientRect();
+          const mx = clientX - rect.left;
+          const my = clientY - rect.top;
+          const un = unprojectXY(mx, my, state.lat, view.cx, view.cy, view.rDisk);
+          if (!un) {
+            hoverHud.textContent = "移動游標檢視天球座標或亮星資訊";
+            return;
+          }
+          const { alt, az } = hDecToAltAz(un.h, un.dec, state.lat);
+          if (alt < -0.5) {
+            hoverHud.textContent = "地平面以下（目前緯度與時刻不可見）";
+            return;
+          }
+          const ra = norm360(lstDegFromJD(state.jd) - un.h);
+
+          // Check nearest star within 12 px
+          let nearest = null;
+          let bestDist = 12;
+          for (const ps of projectedStarsCache) {
+            const d = Math.hypot(ps.x - mx, ps.y - my);
+            if (d < bestDist) {
+              bestDist = d;
+              nearest = ps;
+            }
+          }
+
+          if (nearest) {
+            const [sRa, sDec, mag, bv, zhName, enName] = nearest.star;
+            const tempK = Math.round(bvToKelvin(bv) / 100) * 100;
+            const title = zhName ? `${zhName} (${enName})` : `${nearest.tier}等星`;
+            hoverHud.textContent = `${title} · 視星等 ${mag.toFixed(2)} · 約 ${tempK.toLocaleString()} K · 方位 ${nearest.az.toFixed(1)}° (${azToCardinal(nearest.az)}) · 仰角 ${nearest.alt.toFixed(1)}° · RA ${formatRA(sRa)} Dec ${formatDec(sDec)}`;
+          } else {
+            hoverHud.textContent = `方位 ${az.toFixed(1)}° (${azToCardinal(az)}) · 仰角 ${alt.toFixed(1)}° · RA ${formatRA(ra)} · Dec ${formatDec(un.dec)}`;
+          }
+        }
+
+        // --- Event Listeners ---
+        modeColorBtn.addEventListener("click", () => {
+          state.theme = "color";
+          syncUI();
+          draw();
+        });
+        modeMonoBtn.addEventListener("click", () => {
+          state.theme = "mono";
+          syncUI();
+          draw();
+        });
+
+        latSlider.addEventListener("input", () => setLatitude(parseFloat(latSlider.value)));
+        latNumInput.addEventListener("change", () => {
+          const v = parseFloat(latNumInput.value);
+          if (Number.isFinite(v)) setLatitude(v);
+        });
+        for (const btn of presetBtns) {
+          btn.addEventListener("click", () => setLatitude(parseFloat(btn.getAttribute("data-lat"))));
+        }
+
+        function handleDateTimeInput() {
+          if (!dateInput.value || !timeInput.value) return;
+          const [y, m, d] = dateInput.value.split("-").map(Number);
+          const [hh, mm] = timeInput.value.split(":").map(Number);
+          if ([y, m, d, hh, mm].every(Number.isFinite)) {
+            state.jd = jdFromLocalDateTime(y, m, d, hh, mm);
+            syncUI();
+            draw();
+          }
+        }
+        dateInput.addEventListener("change", handleDateTimeInput);
+        timeInput.addEventListener("change", handleDateTimeInput);
+        nowBtn.addEventListener("click", setNow);
+
+        playBtn.addEventListener("click", () => {
+          state.playing = !state.playing;
+          lastFrameTime = null;
+          syncUI();
+        });
+        for (const btn of speedBtns) {
+          btn.addEventListener("click", () => {
+            state.speedMinPerSec = Number(btn.getAttribute("data-speed"));
+            for (const b of speedBtns) b.classList.toggle("active", b === btn);
+          });
+        }
+
+        for (const btn of magTierBtns) {
+          btn.addEventListener("click", () => {
+            state.maxMagTier = Number(btn.getAttribute("data-max-mag"));
+            syncUI();
+            draw();
+          });
+        }
+        chkConstellations.addEventListener("change", () => { state.showConstellations = chkConstellations.checked; draw(); });
+        chkGrid.addEventListener("change", () => { state.showGrid = chkGrid.checked; draw(); });
+        chkCelestial.addEventListener("change", () => { state.showCelestial = chkCelestial.checked; draw(); });
+        chkSun.addEventListener("change", () => { state.showSun = chkSun.checked; draw(); });
+        chkStarNames.addEventListener("change", () => { state.showStarNames = chkStarNames.checked; draw(); });
+
+        // Drag to rotate inner star disk (Pointer Events for mouse + touch)
+        canvas.addEventListener("pointerdown", e => {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          const dist = Math.hypot(x - view.cx, y - view.cy);
+          if (dist > view.rDisk + 52) return;
+          isDragging = true;
+          prevPointerAngle = Math.atan2(y - view.cy, x - view.cx);
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(e.pointerId);
+        });
+
+        canvas.addEventListener("pointermove", e => {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          if (isDragging) {
+            const currAngle = Math.atan2(y - view.cy, x - view.cx);
+            const deltaAngle = wrapPi(currAngle - prevPointerAngle);
+            prevPointerAngle = currAngle;
+            // Northern mode: theta = pi/2 - H => dH = -dtheta (CCW advances time)
+            // Southern mode: theta = pi/2 + H => dH = +dtheta (CW advances time)
+            const dH_deg = (state.lat < 0 ? deltaAngle : -deltaAngle) * RAD;
+            const dHours = dH_deg / (15 * SIDEREAL_RATIO);
+            state.jd += dHours / 24;
+            syncUI();
+            draw();
+          } else {
+            hoverPoint = { x: e.clientX, y: e.clientY };
+            updateHoverHud(e.clientX, e.clientY);
+          }
+        });
+
+        function endDrag(e) {
+          if (!isDragging) return;
+          isDragging = false;
+          canvas.classList.remove("dragging");
+          try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        canvas.addEventListener("pointerup", endDrag);
+        canvas.addEventListener("pointercancel", endDrag);
+        canvas.addEventListener("pointerleave", () => {
+          if (!isDragging) hoverHud.textContent = "移動游標檢視天球座標或亮星資訊";
+        });
+
+        // High-res PNG export
+        exportPngBtn.addEventListener("click", () => {
+          const size = 1600;
+          const off = document.createElement("canvas");
+          off.width = size;
+          off.height = size;
+          const octx = off.getContext("2d");
+          renderScene(octx, size, size, 1, false);
+          const dt = dateTimeFromJD(state.jd);
+          const link = document.createElement("a");
+          link.download = `planisphere_${formatLatShort(state.lat)}_${dt.year}${pad2(dt.month)}${pad2(dt.day)}_${pad2(dt.hour)}${pad2(dt.minute)}_${state.theme}.png`;
+          link.href = off.toDataURL("image/png");
+          link.click();
+        });
+
+        // Animation loop for diurnal motion
+        function tick(ts) {
+          if (state.playing && !isDragging) {
+            if (lastFrameTime != null) {
+              const dtSec = Math.min(0.1, (ts - lastFrameTime) / 1000);
+              const dMin = dtSec * state.speedMinPerSec;
+              state.jd += dMin / 1440;
+              syncUI();
+              draw();
+              if (hoverPoint) updateHoverHud(hoverPoint.x, hoverPoint.y);
+            }
+            lastFrameTime = ts;
+          } else {
+            lastFrameTime = null;
+          }
+          requestAnimationFrame(tick);
+        }
+
+        // Resize handling
+        window.addEventListener("resize", resizeCanvas);
+
+        // Initial boot: default to current date/time at 25°N (Taipei)
+        const bootNow = new Date();
+        state.jd = jdFromLocalDateTime(
+          bootNow.getFullYear(),
+          bootNow.getMonth() + 1,
+          bootNow.getDate(),
+          21,
+          0
+        );
+        syncUI();
+        resizeCanvas();
+        requestAnimationFrame(tick);
+      })();
+    </script>
+  </body>
+</html>
