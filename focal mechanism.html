@@ -1,0 +1,3579 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>地震站 P 波初動 3D 模擬</title>
+    <meta
+      name="description"
+      content="互動式 3D 斷層彈性回彈與 P 波初動輻射型態模擬器，可調整走向、傾斜、滑移角，並點選地表測站檢視東西、南北與垂直三分量地震記錄。"
+    />
+    <meta property="og:title" content="地震站 P 波初動 3D 模擬" />
+    <meta
+      property="og:description"
+      content="互動式 3D 斷層彈性回彈與 P 波初動輻射型態模擬器，可調整走向、傾斜、滑移角，並點選地表測站檢視東西、南北與垂直三分量地震記錄。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #e5edf3;
+        --surface: rgba(250, 252, 254, 0.93);
+        --surface-strong: rgba(255, 255, 255, 0.97);
+        --surface-muted: #eef3f7;
+        --border: rgba(15, 23, 42, 0.12);
+        --border-strong: rgba(15, 23, 42, 0.2);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --comp-color: #d93829;
+        --comp-soft: rgba(217, 56, 41, 0.11);
+        --dila-color: #1c62c4;
+        --dila-soft: rgba(28, 98, 196, 0.11);
+        --nodal-color: #c27803;
+        --nodal-soft: rgba(194, 120, 3, 0.12);
+        --accent: #0f172a;
+        --accent-hover: #1e293b;
+        --radius-lg: 14px;
+        --radius-md: 9px;
+        --radius-sm: 6px;
+        --shadow-panel: 0 10px 30px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.06);
+        --font-sans: 'Noto Sans TC', 'Outfit', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+        --font-display: 'Outfit', 'Noto Sans TC', sans-serif;
+        --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      #canvas-host {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+      }
+
+      #canvas-host canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+
+      /* Fixed Left Sidebar: Title + Controls */
+      .left-rail {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        z-index: 22;
+        width: 312px;
+        max-height: calc(100vh - 32px);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-bottom: 2px;
+        pointer-events: auto;
+        scrollbar-width: thin;
+      }
+
+      .hud-title {
+        width: 100%;
+        padding: 12px 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-panel);
+      }
+
+      .hud-title h1 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 17.5px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
+        color: var(--text-primary);
+      }
+
+      .hud-title .subtitle {
+        margin: 4px 0 0;
+        font-size: 13.5px;
+        line-height: 1.45;
+        color: var(--text-secondary);
+      }
+
+      .legend-row {
+        margin-top: 9px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+
+      .swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        display: inline-block;
+        flex-shrink: 0;
+      }
+
+      .swatch-circle {
+        border-radius: 50%;
+      }
+
+      .swatch-comp {
+        background: var(--comp-color);
+      }
+
+      .swatch-dila {
+        background: var(--dila-color);
+      }
+
+      .swatch-nodal {
+        background: var(--nodal-color);
+      }
+
+      .swatch-wait {
+        background: #64748b;
+      }
+
+      .phase-bar {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .phase-label {
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .phase-time {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .phase-track {
+        margin-top: 5px;
+        width: 100%;
+        height: 3px;
+        background: rgba(15, 23, 42, 0.08);
+        border-radius: 99px;
+        overflow: hidden;
+      }
+
+      .phase-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--comp-color);
+        transform-origin: left center;
+        transition: width 60ms linear;
+      }
+
+      /* Top-right Seismogram Inspector */
+      .seismo-panel {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        z-index: 25;
+        width: min(410px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
+        display: flex;
+        flex-direction: column;
+        background: var(--surface-strong);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-panel);
+        overflow: hidden;
+        transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
+      }
+
+      .seismo-panel.hidden {
+        opacity: 0;
+        transform: translateX(20px);
+        pointer-events: none;
+      }
+
+      .seismo-header {
+        padding: 11px 14px 10px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .seismo-title-group {
+        min-width: 0;
+      }
+
+      .seismo-station-name {
+        font-family: var(--font-display);
+        font-size: 16.5px;
+        font-weight: 700;
+        line-height: 1.2;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .seismo-polarity-text {
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .seismo-polarity-text.comp {
+        color: var(--comp-color);
+      }
+
+      .seismo-polarity-text.dila {
+        color: var(--dila-color);
+      }
+
+      .seismo-polarity-text.nodal {
+        color: var(--nodal-color);
+      }
+
+      .seismo-polarity-text.wait {
+        color: var(--text-muted);
+      }
+
+      .seismo-meta {
+        margin-top: 3px;
+        font-size: 13px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .seismo-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        width: 28px;
+        height: 28px;
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--text-secondary);
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-muted);
+        color: var(--text-primary);
+        border-color: var(--border-strong);
+      }
+
+      .icon-btn:focus-visible,
+      .btn:focus-visible,
+      .seg-btn:focus-visible {
+        outline: 2px solid var(--dila-color);
+        outline-offset: 2px;
+      }
+
+      .seismo-body {
+        padding: 10px 14px 12px;
+        overflow-y: auto;
+      }
+
+      .seismo-canvas-wrap {
+        position: relative;
+        width: 100%;
+        background: #fafcfe;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+      }
+
+      #seismo-canvas {
+        display: block;
+        width: 100%;
+        height: 282px;
+      }
+
+      .seismo-stats {
+        margin-top: 9px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+
+      .stat-cell {
+        padding: 6px 8px;
+        background: var(--surface-muted);
+        border-radius: var(--radius-sm);
+      }
+
+      .stat-label {
+        font-size: 12px;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .stat-value {
+        margin-top: 2px;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .seismo-note {
+        margin: 8px 0 0;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .gain-row {
+        margin-top: 9px;
+        padding: 7px 10px;
+        background: var(--surface-muted);
+        border-radius: var(--radius-sm);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .gain-row label {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .gain-row input[type='range'] {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .gain-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        min-width: 40px;
+        text-align: right;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      /* Left Control Panel (permanently open below title card) */
+      .control-panel {
+        width: 100%;
+        padding: 12px 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-panel);
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+
+      /* Mini beachball */
+      .beachball-box {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      #beachball-canvas {
+        width: 72px;
+        height: 72px;
+        cursor: pointer;
+        border-radius: 50%;
+        display: block;
+        flex-shrink: 0;
+      }
+
+      .fault-type-label {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .beachball-sub {
+        margin-top: 3px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+
+      /* Sliders & presets stacked cleanly in left rail */
+      .controls-mid {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .sliders-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .slider-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .slider-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 6px;
+        font-size: 13.5px;
+      }
+
+      .slider-head label {
+        color: var(--text-secondary);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .slider-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 5px;
+        border-radius: 99px;
+        background: rgba(15, 23, 42, 0.14);
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background: var(--text-primary);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+        transition: transform 120ms ease;
+      }
+
+      input[type='range']::-webkit-slider-thumb:hover {
+        transform: scale(1.12);
+      }
+
+      input[type='range']::-moz-range-thumb {
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background: var(--text-primary);
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+      }
+
+      .presets-and-toggles {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .section-micro-label {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .seg-row {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 2px;
+        padding: 2px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+
+      .seg-btn {
+        border: none;
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 5px 4px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+      }
+
+      .seg-btn:hover {
+        color: var(--text-primary);
+      }
+
+      .seg-btn.active {
+        background: #ffffff;
+        color: var(--text-primary);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+      }
+
+      .swave-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+
+      .swave-label {
+        font-size: 13px;
+        color: var(--text-secondary);
+        font-weight: 500;
+      }
+
+      .toggle-btn {
+        border: 1px solid var(--border);
+        background: #ffffff;
+        color: var(--text-secondary);
+        font-family: var(--font-sans);
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 3px 11px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .toggle-btn.active {
+        background: #c27803;
+        border-color: #c27803;
+        color: #ffffff;
+      }
+
+      /* Actions */
+      .dock-actions {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+      }
+
+      .btn {
+        border: 1px solid transparent;
+        border-radius: var(--radius-md);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        font-weight: 600;
+        padding: 9px 14px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background 150ms ease, transform 100ms ease, border-color 150ms ease, color 150ms ease;
+      }
+
+      .btn:active {
+        transform: translateY(1px);
+      }
+
+      .btn-primary {
+        background: var(--comp-color);
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(217, 56, 41, 0.25);
+      }
+
+      .btn-primary:hover {
+        background: #be2f21;
+      }
+
+      .btn-secondary {
+        padding: 9px 12px;
+        font-size: 13.5px;
+        font-weight: 500;
+        background: #ffffff;
+        border-color: var(--border);
+        color: var(--text-secondary);
+      }
+
+      .btn-secondary:hover {
+        background: var(--surface-muted);
+        color: var(--text-primary);
+        border-color: var(--border-strong);
+      }
+
+      /* WebGL fallback */
+      .webgl-fallback {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        padding: 24px;
+        text-align: center;
+        z-index: 50;
+      }
+
+      .webgl-fallback.visible {
+        display: flex;
+      }
+
+      .fallback-card {
+        max-width: 420px;
+        padding: 24px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-panel);
+      }
+
+      /* Subtle floating tooltip for hovered station */
+      .station-tooltip {
+        position: fixed;
+        z-index: 30;
+        pointer-events: none;
+        padding: 6px 10px;
+        background: rgba(15, 23, 42, 0.92);
+        color: #f8fafc;
+        font-size: 13px;
+        font-weight: 500;
+        border-radius: 6px;
+        white-space: nowrap;
+        transform: translate(-50%, -135%);
+        opacity: 0;
+        transition: opacity 100ms ease;
+      }
+
+      .station-tooltip.visible {
+        opacity: 1;
+      }
+
+      /* Responsive */
+      @media (max-width: 900px) {
+        .left-rail {
+          top: 12px;
+          left: 12px;
+          width: min(286px, calc(100vw - 24px));
+          max-height: 46vh;
+        }
+        .hud-title {
+          padding: 9px 12px;
+        }
+        .hud-title h1 {
+          font-size: 15.5px;
+        }
+        .control-panel {
+          padding: 10px 12px;
+          gap: 8px;
+        }
+        #beachball-canvas {
+          width: 56px;
+          height: 56px;
+        }
+        .seismo-panel {
+          top: auto;
+          bottom: 12px;
+          right: 12px;
+          left: 12px;
+          width: auto;
+          max-height: 50vh;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .seismo-panel,
+        .phase-fill {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-host" aria-label="3D 斷層與地震波模擬畫面"></div>
+
+    <!-- Fixed Left Sidebar: Title + Controls -->
+    <div class="left-rail" role="region" aria-label="模擬說明與控制面板">
+      <header class="hud-title">
+        <h1>地震站 P 波初動 3D 模擬</h1>
+        <p class="subtitle">拖曳旋轉視角 · 滾輪縮放 · 點選地表測站查看三分量記錄</p>
+        <div class="legend-row" aria-label="P波初動圖例">
+          <span class="legend-item"><span class="swatch swatch-comp"></span>壓縮 (推 / ＋)</span>
+          <span class="legend-item"><span class="swatch swatch-dila"></span>伸張 (拉 / −)</span>
+          <span class="legend-item"><span class="swatch swatch-nodal"></span>節面附近</span>
+          <span class="legend-item"><span class="swatch swatch-circle swatch-wait"></span>尚未到達</span>
+        </div>
+        <div class="phase-bar">
+          <span class="phase-label" id="phase-label">就緒 · 調整斷層參數後按下發生地震</span>
+          <span class="phase-time" id="phase-time">0.0 s</span>
+        </div>
+        <div class="phase-track" aria-hidden="true">
+          <div class="phase-fill" id="phase-fill"></div>
+        </div>
+      </header>
+
+      <section class="control-panel" aria-label="斷層參數與控制列">
+        <!-- Live focal mechanism beachball (revealed at 8.0s post-rupture) -->
+        <div class="beachball-box">
+          <canvas id="beachball-canvas" width="144" height="144" title="地震後第 8 秒顯示下半球震源機制解"></canvas>
+          <div>
+            <div class="fault-type-label" id="fault-type-label">震源機制解</div>
+            <div class="beachball-sub" id="beachball-sub">地震後顯示</div>
+          </div>
+        </div>
+
+        <!-- Sliders + presets -->
+        <div class="controls-mid">
+          <div class="sliders-row">
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="slider-strike">走向 Strike</label>
+                <span class="slider-val" id="val-strike">0°</span>
+              </div>
+              <input type="range" id="slider-strike" min="0" max="360" step="1" value="0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="slider-dip">傾斜 Dip</label>
+                <span class="slider-val" id="val-dip">80°</span>
+              </div>
+              <input type="range" id="slider-dip" min="20" max="90" step="1" value="80" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="slider-rake">滑移 Rake</label>
+                <span class="slider-val" id="val-rake">0°</span>
+              </div>
+              <input type="range" id="slider-rake" min="-180" max="180" step="1" value="0" />
+            </div>
+          </div>
+
+          <div class="presets-and-toggles">
+            <div class="section-micro-label">斷層類型預設</div>
+            <div class="seg-row" role="group" aria-label="斷層類型預設">
+              <button type="button" class="seg-btn active" data-preset="left">左移</button>
+              <button type="button" class="seg-btn" data-preset="right">右移</button>
+              <button type="button" class="seg-btn" data-preset="reverse">逆斷</button>
+              <button type="button" class="seg-btn" data-preset="normal">正斷</button>
+              <button type="button" class="seg-btn" data-preset="oblique">斜移</button>
+            </div>
+
+            <div class="swave-row">
+              <span class="swave-label">S 波環顯示</span>
+              <button type="button" class="toggle-btn" id="btn-toggle-swave" aria-pressed="false">關閉</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary actions -->
+        <div class="dock-actions">
+          <button type="button" class="btn btn-primary" id="btn-trigger">發生地震</button>
+          <button type="button" class="btn btn-secondary" id="btn-reset">復原斷層</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Top-right Seismogram Inspector (opens on station click) -->
+    <aside class="seismo-panel hidden" id="seismo-panel" aria-label="測站三分量地震記錄">
+      <div class="seismo-header">
+        <div class="seismo-title-group">
+          <div class="seismo-station-name">
+            <span id="seismo-sta-code">測站 S01</span>
+            <span class="seismo-polarity-text wait" id="seismo-polarity">等待 P 波</span>
+          </div>
+          <div class="seismo-meta" id="seismo-sta-meta">方位角 0° · 震央距 3.8 km</div>
+        </div>
+        <div class="seismo-actions">
+          <button type="button" class="icon-btn" id="btn-prev-sta" title="上一站" aria-label="上一站">◀</button>
+          <button type="button" class="icon-btn" id="btn-next-sta" title="下一站" aria-label="下一站">▶</button>
+          <button type="button" class="icon-btn" id="btn-close-seismo" title="關閉面板" aria-label="關閉面板">✕</button>
+        </div>
+      </div>
+      <div class="seismo-body">
+        <div class="seismo-canvas-wrap">
+          <canvas id="seismo-canvas" aria-label="東西、南北、垂直方向地震波圖"></canvas>
+        </div>
+        <div class="gain-row">
+          <label for="slider-gain">震幅倍率</label>
+          <input type="range" id="slider-gain" min="0.5" max="12" step="0.5" value="2.5" />
+          <span class="gain-val" id="val-gain">2.5×</span>
+        </div>
+        <div class="seismo-stats">
+          <div class="stat-cell">
+            <div class="stat-label">P 波到達</div>
+            <div class="stat-value" id="stat-tp">-- s</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">S 波到達</div>
+            <div class="stat-value" id="stat-ts">-- s</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">輻射振幅 Ap</div>
+            <div class="stat-value" id="stat-ap">0.00</div>
+          </div>
+        </div>
+        <p class="seismo-note" id="seismo-note">
+          向上代表朝東 (+E)、朝北 (+N)、向上 (+U)。P 波壓縮區初動背離震源（垂直向上），伸張區初動指向震源（垂直向下）。
+        </p>
+      </div>
+    </aside>
+
+    <div class="station-tooltip" id="station-tooltip" role="tooltip"></div>
+
+    <div class="webgl-fallback" id="webgl-fallback">
+      <div class="fallback-card">
+        <h2>無法初始化 3D 繪圖</h2>
+        <p>您的瀏覽器目前不支援或已停用 WebGL，請嘗試開啟硬體加速或使用新版瀏覽器檢視本模擬器。</p>
+      </div>
+    </div>
+
+    <script type="module">
+      import * as THREE from 'https://esm.sh/three@0.170.0';
+      import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+
+      // ============================================================
+      // 1. Software WebGL detection (used strictly for render cost)
+      // ============================================================
+      const isSoftwareGl = (() => {
+        try {
+          const probeCanvas = document.createElement('canvas');
+          const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param) || '');
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return false;
+        }
+      })();
+
+      // ============================================================
+      // 2. Constants & Seismological Parameters
+      // ============================================================
+      const BLOCK_RADIUS = 10.2;
+      const BLOCK_DEPTH = 5.6;
+      const HYPO_DEPTH = 2.6; // y = -2.6 in Three.js world
+      const STRAIN_DURATION = 2.4; // seconds of bending buildup
+      const SNAP_DURATION = 0.22; // rapid elastic snap back
+      const MECHANISM_REVEAL_TIME = 8.0; // seconds after rupture to reveal auxiliary plane & focal mechanism
+      const SIM_TOTAL_WAVE_TIME = 16.0; // seconds after rupture
+      const V_P = 1.62; // visual P-wave velocity (units / s)
+      const V_S = V_P / 1.732; // Poisson solid ratio sqrt(3)
+      const MAX_SLIP_HALF = 0.68; // each side permanently offsets by 0.68 (total 1.36)
+      const BEND_WIDTH = 1.15; // elastic decay distance from fault (crisp S-curve near fault, flat far field)
+      const NODAL_EPS = 0.08;
+
+      const COL_COMP = new THREE.Color(0xd93829);
+      const COL_DILA = new THREE.Color(0x1c62c4);
+      const COL_NODAL = new THREE.Color(0xc27803);
+      const COL_WAIT = new THREE.Color(0x64748b);
+
+      const FAULT_PRESETS = {
+        left: { strike: 0, dip: 85, rake: 0 },
+        right: { strike: 0, dip: 85, rake: 180 },
+        reverse: { strike: 20, dip: 42, rake: 90 },
+        normal: { strike: 20, dip: 55, rake: -90 },
+        oblique: { strike: 35, dip: 60, rake: 42 },
+      };
+
+      const state = {
+        strike: 0,
+        dip: 80,
+        rake: 0,
+        showSWave: false,
+        seismoGain: 2.5,
+        phase: 'idle', // 'idle' | 'strain' | 'propagating' | 'done'
+        elapsed: 0, // time since trigger
+        waveTime: 0, // time since rupture
+        mechanismRevealed: false,
+        selectedStationIdx: 0,
+        hoveredStationIdx: -1,
+        seismoOpen: false,
+      };
+
+      // Pre-allocated scratch math helpers (zero GC in loop)
+      const _v1 = new THREE.Vector3();
+      const _v2 = new THREE.Vector3();
+      const _v3 = new THREE.Vector3();
+      const _q1 = new THREE.Quaternion();
+      const _color = new THREE.Color();
+
+      // ============================================================
+      // 3. Aki & Richards Double-Couple Math (Three.js: X=E, Y=U, Z=S)
+      // ============================================================
+      const faultBasis = {
+        s: new THREE.Vector3(), // strike
+        d: new THREE.Vector3(), // down-dip
+        n: new THREE.Vector3(), // hanging-wall normal
+        u: new THREE.Vector3(), // hanging-wall slip vector
+      };
+
+      function updateFaultBasis() {
+        const phi = THREE.MathUtils.degToRad(state.strike);
+        const del = THREE.MathUtils.degToRad(state.dip);
+        const lam = THREE.MathUtils.degToRad(state.rake);
+
+        const sinP = Math.sin(phi);
+        const cosP = Math.cos(phi);
+        const sinD = Math.sin(del);
+        const cosD = Math.cos(del);
+
+        // Strike: clockwise from North (-Z) toward East (+X)
+        faultBasis.s.set(sinP, 0, -cosP);
+        // Down-dip: right-hand rule perpendicular to strike
+        faultBasis.d.set(cosP * cosD, -sinD, sinP * cosD);
+        // Normal pointing from Footwall into Hanging Wall (d x s)
+        faultBasis.n.set(cosP * sinD, cosD, sinP * sinD);
+        // Slip vector of hanging wall relative to footwall: cos(lam)*s - sin(lam)*d
+        faultBasis.u
+          .set(0, 0, 0)
+          .addScaledVector(faultBasis.s, Math.cos(lam))
+          .addScaledVector(faultBasis.d, -Math.sin(lam))
+          .normalize();
+      }
+
+      function computeFaultTypeName(rake) {
+        const r = ((rake + 180) % 360 + 360) % 360 - 180;
+        const absR = Math.abs(r);
+        if (absR <= 22) return '左移斷層';
+        if (absR >= 158) return '右移斷層';
+        if (r >= 68 && r <= 112) return '逆斷層';
+        if (r <= -68 && r >= -112) return '正斷層';
+        if (r > 22 && r < 68) return '左移逆斜移';
+        if (r > 112 && r < 158) return '右移逆斜移';
+        if (r < -22 && r > -68) return '左移正斜移';
+        return '右移正斜移';
+      }
+
+      function computeRadiation(rHat) {
+        const rn = rHat.dot(faultBasis.n);
+        const ru = rHat.dot(faultBasis.u);
+        // Normalized P-wave polarity in [-1, 1]: + = compression (push), - = dilatation (pull)
+        const ap = 2 * rn * ru;
+
+        // S-wave vector: (r.u)*n_perp + (r.n)*u_perp
+        const sx = ru * (faultBasis.n.x - rn * rHat.x) + rn * (faultBasis.u.x - ru * rHat.x);
+        const sy = ru * (faultBasis.n.y - rn * rHat.y) + rn * (faultBasis.u.y - ru * rHat.y);
+        const sz = ru * (faultBasis.n.z - rn * rHat.z) + rn * (faultBasis.u.z - ru * rHat.z);
+
+        return { ap, sVec: { x: sx, y: sy, z: sz } };
+      }
+
+      function getPolarityClass(ap) {
+        if (Math.abs(ap) <= NODAL_EPS) return 'nodal';
+        return ap > 0 ? 'comp' : 'dila';
+      }
+
+      function getPolarityLabel(ap, arrived) {
+        if (!arrived) return { text: '等待 P 波到達', short: '等待', cls: 'wait' };
+        if (Math.abs(ap) <= NODAL_EPS) return { text: '節面附近 (≈0)', short: '◆ 節面', cls: 'nodal' };
+        if (ap > 0) return { text: '壓縮 · 推 (＋)', short: '▲ ＋ 推', cls: 'comp' };
+        return { text: '伸張 · 拉 (−)', short: '▼ − 拉', cls: 'dila' };
+      }
+
+      // Compute exact synthetic 3-component displacement waveform at station at time t (seconds post-rupture)
+      function evalSeismogramSample(station, t) {
+        const tp = station.tp;
+        const ts = station.ts;
+        const { ap, rHat, sVec } = station;
+
+        // Very light deterministic microseismic background so higher gain keeps P onset crisp
+        const bg =
+          0.003 * Math.sin(t * 9.3 + station.id * 1.7) +
+          0.002 * Math.sin(t * 17.1 + station.id * 3.1);
+
+        let e = bg;
+        let n = bg * 0.85;
+        let u = bg * 0.7;
+
+        // Distance geometrical spreading factor (gentle for readability)
+        const distGain = THREE.MathUtils.clamp(5.0 / station.hypoDist, 0.52, 1.15);
+
+        // P-wave packet (causal causal causal onset! First swing strictly matches sign of ap!)
+        if (t >= tp) {
+          const dtP = t - tp;
+          // Crisp causal wavelet: positive initial half-cycle multiplied by ap * rHat
+          const freqP = 2.35; // visual Hz
+          const envP = Math.exp(-dtP * 1.25) * (1 - Math.exp(-dtP * 14.0));
+          const waveP = Math.sin(2 * Math.PI * freqP * dtP) * envP * 1.45 * distGain;
+
+          // Long-period subtle coda tail
+          const codaP = Math.sin(2 * Math.PI * 3.9 * dtP + 0.5) * Math.exp(-dtP * 0.85) * 0.14 * Math.sign(ap || 1);
+
+          // Particle motion along +rHat for compression, -rHat for dilatation
+          // rHat is (E, U, S) -> N is -S
+          const pScale = ap * waveP + (Math.abs(ap) > 0.05 ? codaP * Math.abs(ap) : 0);
+          e += pScale * rHat.x;
+          n += pScale * -rHat.z;
+          u += pScale * rHat.y;
+        }
+
+        // S-wave packet (stronger transverse motion arriving at ts)
+        if (t >= ts) {
+          const dtS = t - ts;
+          const freqS = 1.45;
+          const envS = Math.exp(-dtS * 0.62) * (1 - Math.exp(-dtS * 8.5));
+          const waveS = Math.sin(2 * Math.PI * freqS * dtS) * envS * 2.15 * distGain;
+          const codaS = Math.sin(2 * Math.PI * 2.6 * dtS + 1.1) * Math.exp(-dtS * 0.42) * 0.25;
+          const sTotal = waveS + codaS;
+
+          e += sTotal * sVec.x;
+          n += sTotal * -sVec.z;
+          u += sTotal * sVec.y * 0.72;
+
+          // Gentle surface Rayleigh-like tail after S
+          if (dtS > 0.6) {
+            const dtR = dtS - 0.6;
+            const envR = Math.exp(-dtR * 0.34) * (1 - Math.exp(-dtR * 2.5));
+            const sMag = Math.hypot(sVec.x, sVec.y, sVec.z) * 0.35 + 0.22;
+            const rWave = Math.sin(2 * Math.PI * 0.92 * dtR) * envR * sMag * distGain;
+            u += rWave * 0.75;
+            e += rWave * 0.35 * rHat.x;
+            n += rWave * 0.35 * -rHat.z;
+          }
+        }
+
+        return { e, n, u };
+      }
+
+      // ============================================================
+      // 4. Three.js Renderer, Scene, Camera, Lighting & Environment
+      // ============================================================
+      const canvasHost = document.getElementById('canvas-host');
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          powerPreference: 'high-performance',
+        });
+      } catch {
+        document.getElementById('webgl-fallback').classList.add('visible');
+        throw new Error('WebGL unavailable');
+      }
+
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      canvasHost.appendChild(renderer.domElement);
+
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+      });
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xe6edf3);
+      scene.fog = new THREE.FogExp2(0xe6edf3, 0.011);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.2, 220);
+      camera.position.set(17.5, 13.8, 21.0);
+
+      // Shift rendered viewport slightly right on desktop so the model sits clear of the left control rail
+      function applyCameraViewOffset() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        if (w > 900) {
+          const shiftRightPx = Math.round(Math.min(150, w * 0.11));
+          camera.setViewOffset(w, h, -shiftRightPx, 0, w, h);
+        } else {
+          camera.clearViewOffset();
+        }
+        camera.updateProjectionMatrix();
+      }
+      applyCameraViewOffset();
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, -1.6, 0);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 9.5;
+      controls.maxDistance = 48;
+      controls.maxPolarAngle = Math.PI * 0.88;
+      controls.update();
+
+      // Studio 3-point warm/cool lighting rig
+      const hemiLight = new THREE.HemisphereLight(0xd9e9fa, 0x7b7166, 0.95);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff4e3, 1.55);
+      keyLight.position.set(18, 26, 16);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.left = -14;
+      keyLight.shadow.camera.right = 14;
+      keyLight.shadow.camera.top = 14;
+      keyLight.shadow.camera.bottom = -14;
+      keyLight.shadow.camera.near = 4;
+      keyLight.shadow.camera.far = 65;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.03;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xbdd6f5, 0.65);
+      rimLight.position.set(-20, 10, -18);
+      scene.add(rimLight);
+
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+      // ============================================================
+      // 6. Procedural Textures (Zero External Files)
+      // ============================================================
+      function createStrataTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+
+        // Pale, muted geological strata bands so the fault plane stands out clearly
+        const layers = [
+          { y: 0.0, h: 0.055, color: '#cbd3bd', grain: 10 }, // pale topsoil
+          { y: 0.055, h: 0.135, color: '#e6d7c3', grain: 12 }, // pale sandstone
+          { y: 0.19, h: 0.105, color: '#d8c4b5', grain: 10 }, // light siltstone
+          { y: 0.295, h: 0.145, color: '#e0dbd2', grain: 10 }, // pale limestone
+          { y: 0.44, h: 0.13, color: '#cebeb4', grain: 12 }, // soft shale
+          { y: 0.57, h: 0.15, color: '#ccd1d6', grain: 12 }, // light mudstone
+          { y: 0.72, h: 0.28, color: '#aeb5bd', grain: 14 }, // soft granite
+        ];
+
+        for (const l of layers) {
+          const y0 = l.y * c.height;
+          const lh = l.h * c.height;
+          ctx.fillStyle = l.color;
+          ctx.fillRect(0, y0, c.width, lh + 1);
+
+          // Fine sedimentary bedding lines
+          for (let i = 0; i < 6; i++) {
+            const ly = y0 + (i / 6) * lh;
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.04)';
+            ctx.fillRect(0, ly, c.width, 1.5);
+          }
+
+          // Very subtle rock grain
+          for (let s = 0; s < 360; s++) {
+            const sx = Math.random() * c.width;
+            const sy = y0 + Math.random() * lh;
+            const r = 1 + Math.random() * 2.2;
+            ctx.fillStyle =
+              Math.random() > 0.5 ? `rgba(255,255,255,0.05)` : `rgba(30,41,59,0.04)`;
+            ctx.fillRect(sx, sy, r, r * 0.7);
+          }
+        }
+
+        // Gentle bedding boundaries
+        for (const l of layers) {
+          if (l.y === 0) continue;
+          ctx.fillStyle = 'rgba(51, 65, 85, 0.12)';
+          ctx.fillRect(0, l.y * c.height - 1, c.width, 1.5);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.anisotropy = maxAniso;
+        return tex;
+      }
+
+      function createTopSurfaceTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+
+        // Pale soft sage-ivory topographic base
+        ctx.fillStyle = '#dde3d5';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Subtle organic terrain variation
+        for (let i = 0; i < 40; i++) {
+          const x = Math.random() * 512;
+          const y = Math.random() * 512;
+          const r = 24 + Math.random() * 70;
+          const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+          const shade = i % 2 === 0 ? 'rgba(148, 163, 132, 0.08)' : 'rgba(235, 232, 222, 0.12)';
+          grad.addColorStop(0, shade);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle topographic contour rings
+        ctx.strokeStyle = 'rgba(71, 85, 65, 0.13)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 512; i += 32) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0);
+          ctx.lineTo(i, 512);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, i);
+          ctx.lineTo(512, i);
+          ctx.stroke();
+        }
+
+        // Fine soil speckle
+        for (let i = 0; i < 1600; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(50,60,45,0.08)';
+          ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.anisotropy = maxAniso;
+        return tex;
+      }
+
+      function createFaultPlaneTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#9b8572';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Diagonal slickenside striations
+        for (let i = 0; i < 80; i++) {
+          const y = (i / 80) * 512;
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,245,230,0.13)' : 'rgba(40,30,22,0.16)';
+          ctx.lineWidth = 1 + Math.random() * 2;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y + (Math.random() - 0.5) * 16);
+          ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        return tex;
+      }
+
+      function createCompassBaseTexture() {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 1024;
+        const ctx = c.getContext('2d');
+        const cx = 512;
+        const cy = 512;
+
+        ctx.clearRect(0, 0, 1024, 1024);
+
+        // Outer soft shadow ring
+        const shadow = ctx.createRadialGradient(cx, cy, 310, cx, cy, 495);
+        shadow.addColorStop(0, 'rgba(15, 23, 42, 0.16)');
+        shadow.addColorStop(0.55, 'rgba(15, 23, 42, 0.06)');
+        shadow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = shadow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 495, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Compass ring circle
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 435, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 418, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Degree ticks
+        for (let deg = 0; deg < 360; deg += 5) {
+          const rad = ((deg - 90) * Math.PI) / 180;
+          const isMajor = deg % 90 === 0;
+          const isMid = deg % 30 === 0;
+          const r0 = isMajor ? 404 : isMid ? 412 : 422;
+          const r1 = 435;
+          ctx.strokeStyle = isMajor ? 'rgba(15, 23, 42, 0.72)' : 'rgba(51, 65, 85, 0.35)';
+          ctx.lineWidth = isMajor ? 4 : isMid ? 2.5 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(rad) * r0, cy + Math.sin(rad) * r0);
+          ctx.lineTo(cx + Math.cos(rad) * r1, cy + Math.sin(rad) * r1);
+          ctx.stroke();
+        }
+
+        // Cardinal labels (top = North = -Z)
+        const cardinals = [
+          { text: 'N 北', deg: 0, color: '#d93829' },
+          { text: 'E 東', deg: 90, color: '#1e293b' },
+          { text: 'S 南', deg: 180, color: '#1e293b' },
+          { text: 'W 西', deg: 270, color: '#1e293b' },
+        ];
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 34px "Outfit", "Noto Sans TC", sans-serif';
+        for (const item of cardinals) {
+          const rad = ((item.deg - 90) * Math.PI) / 180;
+          ctx.fillStyle = item.color;
+          ctx.fillText(item.text, cx + Math.cos(rad) * 472, cy + Math.sin(rad) * 472);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        return tex;
+      }
+
+      const strataTex = createStrataTexture();
+      const topTex = createTopSurfaceTexture();
+      const faultTex = createFaultPlaneTexture();
+      const compassTex = createCompassBaseTexture();
+
+      // Ground compass ring directly beneath the crustal block
+      const compassPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(26.8, 26.8),
+        new THREE.MeshBasicMaterial({
+          map: compassTex,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      );
+      compassPlane.rotation.x = -Math.PI / 2;
+      compassPlane.position.y = -BLOCK_DEPTH - 0.04;
+      scene.add(compassPlane);
+
+      // Subtle studio floor shadow catcher plane
+      const floorPlane = new THREE.Mesh(
+        new THREE.CircleGeometry(60, 64),
+        new THREE.MeshStandardMaterial({
+          color: 0xdbe5ee,
+          roughness: 0.95,
+          metalness: 0.0,
+        })
+      );
+      floorPlane.rotation.x = -Math.PI / 2;
+      floorPlane.position.y = -BLOCK_DEPTH - 0.12;
+      floorPlane.receiveShadow = true;
+      scene.add(floorPlane);
+
+      // Cardinal N/E/S/W floating markers at surface rim so orientation is always clear
+      function makeTextSprite(text, color = '#0f172a', bg = 'rgba(255,255,255,0.88)', scale = 1.0, fontPx = 42) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 96;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+
+        if (bg) {
+          ctx.fillStyle = bg;
+          const padX = 24;
+          const padY = 14;
+          const w = c.width - padX * 2;
+          const h = c.height - padY * 2;
+          const r = 18;
+          ctx.beginPath();
+          ctx.moveTo(padX + r, padY);
+          ctx.arcTo(padX + w, padY, padX + w, padY + h, r);
+          ctx.arcTo(padX + w, padY + h, padX, padY + h, r);
+          ctx.arcTo(padX, padY + h, padX, padY, r);
+          ctx.arcTo(padX, padY, padX + w, padY, r);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(15,23,42,0.14)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = color;
+        ctx.font = `700 ${fontPx}px "Outfit", "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        const mat = new THREE.SpriteMaterial({
+          map: tex,
+          transparent: true,
+          depthTest: true,
+          depthWrite: false,
+        });
+        const sp = new THREE.Sprite(mat);
+        sp.scale.set(2.2 * scale, 0.82 * scale, 1);
+        return { sprite: sp, canvas: c, ctx, tex };
+      }
+
+      const surfaceCardinals = [
+        { label: 'N 北', pos: [0, 0.45, -BLOCK_RADIUS - 1.15], color: '#d93829' },
+        { label: 'E 東', pos: [BLOCK_RADIUS + 1.15, 0.45, 0], color: '#334155' },
+        { label: 'S 南', pos: [0, 0.45, BLOCK_RADIUS + 1.15], color: '#334155' },
+        { label: 'W 西', pos: [-BLOCK_RADIUS - 1.15, 0.45, 0], color: '#334155' },
+      ];
+      surfaceCardinals.forEach((c) => {
+        const sp = makeTextSprite(c.label, c.color, 'rgba(255,255,255,0.85)', 0.9, 36);
+        sp.sprite.position.set(c.pos[0], c.pos[1], c.pos[2]);
+        scene.add(sp.sprite);
+      });
+
+      // ============================================================
+      // 7. Deformable Two-Block Geological Cutaway & Elastic Rebound
+      // ============================================================
+      const faultGroup = new THREE.Group();
+      scene.add(faultGroup);
+
+      // Materials for the crustal blocks (permanently translucent & soft so the fault stands out)
+      const topMat = new THREE.MeshStandardMaterial({
+        map: topTex,
+        roughness: 0.9,
+        metalness: 0.02,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+
+      const strataMat = new THREE.MeshStandardMaterial({
+        map: strataTex,
+        roughness: 0.88,
+        metalness: 0.02,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const bottomMat = new THREE.MeshStandardMaterial({
+        color: 0x9aa3ad,
+        roughness: 0.92,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      });
+
+      const faultFaceMat = new THREE.MeshStandardMaterial({
+        color: 0xb86d3e,
+        emissive: 0xff7a18,
+        emissiveIntensity: 0.05,
+        roughness: 0.78,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const faultOutlineMat = new THREE.LineBasicMaterial({
+        color: 0x7c3e1b,
+        transparent: true,
+        opacity: 0.88,
+      });
+
+      const auxPlaneMat = new THREE.MeshStandardMaterial({
+        color: 0x1d62c4,
+        emissive: 0x2563eb,
+        emissiveIntensity: 0.08,
+        roughness: 0.65,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const auxOutlineMat = new THREE.LineBasicMaterial({
+        color: 0x1e40af,
+        transparent: true,
+        opacity: 0.92,
+      });
+
+      const markerLineMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0x0f172a,
+        emissiveIntensity: 0.04,
+        roughness: 0.45,
+        metalness: 0.08,
+      });
+
+      const markerLineAccentMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        roughness: 0.42,
+        metalness: 0.1,
+      });
+
+      const faultTraceMat = new THREE.LineBasicMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.96,
+      });
+
+      // Keep references to all deformable geometries for instant zero-rebuild bending animation
+      let deformableEntries = []; // { geo, basePos, signedDist, side }
+      let faultDynamicGroup = new THREE.Group();
+      faultGroup.add(faultDynamicGroup);
+
+      // World-space exact cylinder-clipped nodal planes (clean single fault plane + post-quake auxiliary plane)
+      let planesGroup = new THREE.Group();
+      let auxPlaneGroup = new THREE.Group();
+      auxPlaneGroup.visible = false;
+      scene.add(planesGroup);
+
+      // Slip direction arrows on Hanging Wall & Footwall
+      const slipArrowHW = new THREE.Group();
+      const slipArrowFW = new THREE.Group();
+      faultGroup.add(slipArrowHW);
+      faultGroup.add(slipArrowFW);
+
+      function buildBlockArrow(colorHex) {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.35,
+          metalness: 0.2,
+          emissive: colorHex,
+          emissiveIntensity: 0.2,
+        });
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.5, 12), mat);
+        shaft.rotation.z = -Math.PI / 2;
+        shaft.position.x = 0.75;
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.62, 14), mat);
+        head.rotation.z = -Math.PI / 2;
+        head.position.x = 1.78;
+        g.add(shaft, head);
+        return g;
+      }
+      slipArrowHW.add(buildBlockArrow(0xd93829));
+      slipArrowFW.add(buildBlockArrow(0x1c62c4));
+
+      function updateSlipArrows(strainFrac = 0, snapFrac = 0) {
+        const sinD = Math.sin(THREE.MathUtils.degToRad(state.dip));
+        const cosD = Math.cos(THREE.MathUtils.degToRad(state.dip));
+        const lam = THREE.MathUtils.degToRad(state.rake);
+
+        // In faultGroup local space (before strike rotation around Y):
+        // strike s = (0, 0, -1), down-dip d = (cosD, -sinD, 0), normal n = (sinD, cosD, 0)
+        // slip u = cos(lam)*s - sin(lam)*d
+        const ux = -Math.sin(lam) * cosD;
+        const uy = Math.sin(lam) * sinD;
+        const uz = -Math.cos(lam);
+
+        const localU = _v1.set(ux, uy, uz).normalize();
+        const xAxis = _v2.set(1, 0, 0);
+
+        const dispAmt = computeDisplacementScalar(2.6, strainFrac, snapFrac);
+
+        // Hanging wall arrow (offset +1.9 along normal from hypocenter)
+        slipArrowHW.position.set(
+          sinD * 1.9 + ux * dispAmt * 0.7,
+          -HYPO_DEPTH + cosD * 1.9 + uy * dispAmt * 0.7,
+          uz * dispAmt * 0.7
+        );
+        slipArrowHW.quaternion.setFromUnitVectors(xAxis, localU);
+
+        // Footwall arrow (offset -1.9 along normal from hypocenter, pointing opposite)
+        const negU = _v3.copy(localU).negate();
+        slipArrowFW.position.set(
+          -sinD * 1.9 - ux * dispAmt * 0.7,
+          -HYPO_DEPTH - cosD * 1.9 - uy * dispAmt * 0.7,
+          -uz * dispAmt * 0.7
+        );
+        slipArrowFW.quaternion.setFromUnitVectors(xAxis, negU);
+      }
+
+      function computeDisplacementScalar(absDist, strainFrac, snapFrac) {
+        // Reid Elastic Rebound (hyperbolic tangent S-curve):
+        // At peak strain (strainFrac=1, snapFrac=0): locked at fault (0), sharply curved near fault, flat/straight far field.
+        // During snap (snapFrac 0 -> 1): near-fault jumps rapidly to match far-field (1.0) so BOTH sides become STRAIGHT again!
+        const curved = Math.tanh(absDist / BEND_WIDTH);
+        const targetProfile = THREE.MathUtils.lerp(curved, 1.0, snapFrac);
+        return MAX_SLIP_HALF * strainFrac * targetProfile;
+      }
+
+      function disposePlanesGroup() {
+        planesGroup.traverse((child) => {
+          if (child.isMesh || child.isLine) {
+            if (child.geometry) child.geometry.dispose();
+          }
+        });
+        scene.remove(planesGroup);
+        planesGroup = new THREE.Group();
+        auxPlaneGroup = new THREE.Group();
+        auxPlaneGroup.visible = state.mechanismRevealed;
+        scene.add(planesGroup);
+      }
+
+      function buildClippedPlaneGroup(normalVec, tangentHint, fillMat, lineMat) {
+        const g = new THREE.Group();
+        const n = normalVec.clone().normalize();
+        const t1 = tangentHint.clone().addScaledVector(n, -tangentHint.dot(n));
+        if (t1.lengthSq() < 1e-6) {
+          const fallback = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+          t1.crossVectors(fallback, n);
+        }
+        t1.normalize();
+        const t2 = new THREE.Vector3().crossVectors(n, t1).normalize();
+
+        const p0 = new THREE.Vector3(0, -HYPO_DEPTH, 0);
+        const rClip = BLOCK_RADIUS - 0.015;
+        const tTopBound = HYPO_DEPTH - 0.015;
+        const tBotBound = HYPO_DEPTH - BLOCK_DEPTH + 0.015;
+        const segs = 160;
+
+        const ringPts = [];
+        for (let i = 0; i < segs; i++) {
+          const th = (i / segs) * Math.PI * 2;
+          const cosT = Math.cos(th);
+          const sinT = Math.sin(th);
+          const dx = cosT * t1.x + sinT * t2.x;
+          const dy = cosT * t1.y + sinT * t2.y;
+          const dz = cosT * t1.z + sinT * t2.z;
+
+          const rH = Math.hypot(dx, dz);
+          const tCyl = rH > 1e-5 ? rClip / rH : Infinity;
+          const tTop = dy > 1e-5 ? tTopBound / dy : Infinity;
+          const tBot = dy < -1e-5 ? tBotBound / dy : Infinity;
+          const tMax = Math.min(tCyl, tTop, tBot);
+
+          ringPts.push(new THREE.Vector3(p0.x + dx * tMax, p0.y + dy * tMax, p0.z + dz * tMax));
+        }
+
+        // Single star-shaped convex triangle fan centered at the hypocenter
+        const positions = new Float32Array((segs + 1) * 3);
+        positions[0] = p0.x;
+        positions[1] = p0.y;
+        positions[2] = p0.z;
+        for (let i = 0; i < segs; i++) {
+          const idx = (i + 1) * 3;
+          positions[idx] = ringPts[i].x;
+          positions[idx + 1] = ringPts[i].y;
+          positions[idx + 2] = ringPts[i].z;
+        }
+        const indices = [];
+        for (let i = 0; i < segs; i++) {
+          const a = i + 1;
+          const b = i === segs - 1 ? 1 : i + 2;
+          indices.push(0, a, b);
+        }
+        const fanGeo = new THREE.BufferGeometry();
+        fanGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        fanGeo.setIndex(indices);
+        fanGeo.computeVertexNormals();
+        const mesh = new THREE.Mesh(fanGeo, fillMat);
+        mesh.renderOrder = 2;
+        g.add(mesh);
+
+        const outlineGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
+        const outline = new THREE.LineLoop(outlineGeo, lineMat);
+        outline.renderOrder = 3;
+        g.add(outline);
+
+        return g;
+      }
+
+      function rebuildNodalPlanes() {
+        disposePlanesGroup();
+        const faultPlaneObj = buildClippedPlaneGroup(
+          faultBasis.n,
+          faultBasis.u,
+          faultFaceMat,
+          faultOutlineMat
+        );
+        planesGroup.add(faultPlaneObj);
+
+        const auxObj = buildClippedPlaneGroup(
+          faultBasis.u,
+          faultBasis.n,
+          auxPlaneMat,
+          auxOutlineMat
+        );
+        auxPlaneGroup.add(auxObj);
+        auxPlaneGroup.visible = state.mechanismRevealed;
+        planesGroup.add(auxPlaneGroup);
+      }
+
+      function disposeFaultGeometry() {
+        for (const entry of deformableEntries) {
+          entry.geo.dispose();
+        }
+        deformableEntries = [];
+        faultDynamicGroup.traverse((child) => {
+          if (child.isMesh || child.isLine) {
+            if (child.geometry) child.geometry.dispose();
+          }
+        });
+        faultGroup.remove(faultDynamicGroup);
+        faultDynamicGroup = new THREE.Group();
+        faultGroup.add(faultDynamicGroup);
+      }
+
+      function makeQuadGridGeometry(nu, nv, pointFn, uvFn, side, distFn, flipWinding = false) {
+        const positions = new Float32Array((nu + 1) * (nv + 1) * 3);
+        const uvs = new Float32Array((nu + 1) * (nv + 1) * 2);
+        const signedDists = new Float32Array((nu + 1) * (nv + 1));
+        const indices = [];
+
+        let ptr = 0;
+        let uvPtr = 0;
+        let dPtr = 0;
+        for (let i = 0; i <= nu; i++) {
+          const ti = i / nu;
+          for (let j = 0; j <= nv; j++) {
+            const tj = j / nv;
+            const p = pointFn(ti, tj);
+            positions[ptr++] = p.x;
+            positions[ptr++] = p.y;
+            positions[ptr++] = p.z;
+            const uv = uvFn(ti, tj, p);
+            uvs[uvPtr++] = uv.u;
+            uvs[uvPtr++] = uv.v;
+            signedDists[dPtr++] = distFn(p);
+          }
+        }
+
+        const stride = nv + 1;
+        for (let i = 0; i < nu; i++) {
+          for (let j = 0; j < nv; j++) {
+            const a = i * stride + j;
+            const b = (i + 1) * stride + j;
+            const c = (i + 1) * stride + (j + 1);
+            const d = i * stride + (j + 1);
+            if (flipWinding) {
+              indices.push(a, c, b, a, d, c);
+            } else {
+              indices.push(a, b, c, a, c, d);
+            }
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+
+        const basePos = new Float32Array(positions);
+        deformableEntries.push({ geo, basePos, signedDists, side });
+        return geo;
+      }
+
+      function rebuildFaultBlocks() {
+        disposeFaultGeometry();
+        updateFaultBasis();
+
+        // Rotate the whole faultGroup so its local -Z matches Strike clockwise from North (-Z)
+        faultGroup.rotation.y = -THREE.MathUtils.degToRad(state.strike);
+
+        const del = THREE.MathUtils.degToRad(state.dip);
+        const sinD = Math.sin(del);
+        const cosD = Math.cos(del);
+        const cotD = cosD / Math.max(sinD, 0.001);
+
+        // Fault plane equation in local (x=v, y, z=-u):
+        // x_fault(y) = (-HYPO_DEPTH - y) * cotD
+        const faultXAtY = (y) => (-HYPO_DEPTH - y) * cotD;
+        // Signed perpendicular distance from fault plane along hanging-wall normal n = (sinD, cosD, 0)
+        const signedDist = (p) => (p.x - 0) * sinD + (p.y + HYPO_DEPTH) * cosD;
+
+        const nu = 38;
+        const nv = 18;
+        const ny = 14;
+        const R = BLOCK_RADIUS;
+        const H = BLOCK_DEPTH;
+
+        // Build both sides: side = -1 (Footwall 下盤), side = +1 (Hanging Wall 上盤)
+        [-1, 1].forEach((side) => {
+          const getVRange = (u, y) => {
+            const w = Math.sqrt(Math.max(0.0, R * R - u * u));
+            const xf = THREE.MathUtils.clamp(faultXAtY(y), -w, w);
+            return side === -1 ? { v0: -w, v1: xf } : { v0: xf, v1: w };
+          };
+
+          // 1. Top surface (y = 0)
+          const topGeo = makeQuadGridGeometry(
+            nu,
+            nv,
+            (ti, tj) => {
+              const u = THREE.MathUtils.lerp(-R + 0.001, R - 0.001, ti);
+              const { v0, v1 } = getVRange(u, 0);
+              const x = THREE.MathUtils.lerp(v0, v1, tj);
+              return { x, y: 0, z: -u };
+            },
+            (ti, tj, p) => ({ u: (p.x + R) / (2 * R), v: (p.z + R) / (2 * R) }),
+            side,
+            signedDist,
+            true
+          );
+          const topMesh = new THREE.Mesh(topGeo, topMat);
+          topMesh.receiveShadow = true;
+          topMesh.renderOrder = 4;
+          faultDynamicGroup.add(topMesh);
+
+          // 2. Bottom surface (y = -H)
+          const botGeo = makeQuadGridGeometry(
+            nu,
+            nv,
+            (ti, tj) => {
+              const u = THREE.MathUtils.lerp(-R + 0.001, R - 0.001, ti);
+              const { v0, v1 } = getVRange(u, -H);
+              const x = THREE.MathUtils.lerp(v0, v1, tj);
+              return { x, y: -H, z: -u };
+            },
+            (ti, tj, p) => ({ u: (p.x + R) / (2 * R), v: (p.z + R) / (2 * R) }),
+            side,
+            signedDist,
+            false
+          );
+          const botMesh = new THREE.Mesh(botGeo, bottomMat);
+          botMesh.renderOrder = 4;
+          faultDynamicGroup.add(botMesh);
+
+          // 3. Curved outer cylindrical wall (stratified rock layers!)
+          const wallGeo = makeQuadGridGeometry(
+            nu,
+            ny,
+            (ti, tj) => {
+              const u = THREE.MathUtils.lerp(-R + 0.001, R - 0.001, ti);
+              const y = THREE.MathUtils.lerp(-H, 0, tj);
+              const w = Math.sqrt(Math.max(0.0, R * R - u * u));
+              const x = side === -1 ? -w : w;
+              return { x, y, z: -u };
+            },
+            (ti, tj, p) => {
+              const angle = Math.atan2(p.z, p.x) / (Math.PI * 2) + 0.5;
+              return { u: angle * 2.0, v: (p.y + H) / H };
+            },
+            side,
+            signedDist,
+            side === -1
+          );
+          const wallMesh = new THREE.Mesh(wallGeo, strataMat);
+          wallMesh.castShadow = !isSoftwareGl;
+          wallMesh.receiveShadow = true;
+          wallMesh.renderOrder = 4;
+          faultDynamicGroup.add(wallMesh);
+
+          // 4. Center cross-fault survey marker beam on TOP surface (yellow/amber only)
+          {
+            const halfWidth = 0.14;
+            const xf = THREE.MathUtils.clamp(faultXAtY(0), -R, R);
+            const vStart = side === -1 ? -R : xf;
+            const vEnd = side === -1 ? xf : R;
+
+            if (vEnd - vStart >= 0.25) {
+              const segs = 34;
+              const beamGeo = makeQuadGridGeometry(
+                segs,
+                1,
+                (ti, tj) => {
+                  const x = THREE.MathUtils.lerp(vStart, vEnd, ti);
+                  const z = THREE.MathUtils.lerp(-halfWidth, halfWidth, tj);
+                  return { x, y: 0.045, z };
+                },
+                (ti, tj) => ({ u: ti, v: tj }),
+                side,
+                signedDist,
+                true
+              );
+              const beamMesh = new THREE.Mesh(beamGeo, markerLineAccentMat);
+              beamMesh.renderOrder = 6;
+              faultDynamicGroup.add(beamMesh);
+            }
+          }
+        });
+
+        // Two vertical side reference strips strictly at the two ends along strike (z = ±R),
+        // matching the center orange horizontal beam in color and width.
+        {
+          const endHalfW = 0.14;
+          const rWall = R + 0.03;
+          const isVertical = state.dip >= 89.5;
+          const effCos = Math.max(cosD, 0.65);
+          const endRibDist = (p) => (isVertical ? signedDist(p) : (p.y + HYPO_DEPTH) * effCos);
+
+          [-1, 1].forEach((endSign) => {
+            [-1, 1].forEach((side) => {
+              const ribGeo = makeQuadGridGeometry(
+                32,
+                1,
+                (ti, tj) => {
+                  let x;
+                  let y;
+                  if (isVertical) {
+                    x = side === -1 ? THREE.MathUtils.lerp(-endHalfW, 0, tj) : THREE.MathUtils.lerp(0, endHalfW, tj);
+                    y = THREE.MathUtils.lerp(-H, 0.045, ti);
+                  } else {
+                    x = THREE.MathUtils.lerp(-endHalfW, endHalfW, tj);
+                    y =
+                      side === -1
+                        ? THREE.MathUtils.lerp(-H, -HYPO_DEPTH, ti)
+                        : THREE.MathUtils.lerp(-HYPO_DEPTH, 0.045, ti);
+                  }
+                  const z = endSign * Math.sqrt(Math.max(0, rWall * rWall - x * x));
+                  return { x, y, z };
+                },
+                (ti, tj) => ({ u: ti, v: tj }),
+                side,
+                endRibDist,
+                endSign === 1
+              );
+              const ribMesh = new THREE.Mesh(ribGeo, markerLineAccentMat);
+              ribMesh.renderOrder = 5;
+              faultDynamicGroup.add(ribMesh);
+            });
+          });
+        }
+
+        // Surface fault trace line (crisp dark line where fault meets top surface)
+        const xfTop = faultXAtY(0);
+        if (Math.abs(xfTop) < R) {
+          const halfZ = Math.sqrt(R * R - xfTop * xfTop);
+          const tracePts = [
+            new THREE.Vector3(xfTop, 0.06, -halfZ),
+            new THREE.Vector3(xfTop, 0.06, halfZ),
+          ];
+          const traceGeo = new THREE.BufferGeometry().setFromPoints(tracePts);
+          const traceLine = new THREE.Line(traceGeo, faultTraceMat);
+          traceLine.renderOrder = 7;
+          faultDynamicGroup.add(traceLine);
+        }
+
+        // Exact world-space fault plane (clean solid color) + auxiliary plane (hidden until done)
+        rebuildNodalPlanes();
+
+        // Apply current deformation & slip arrows
+        applyFaultDeformation(0, 0);
+        updateSlipArrows(0, 0);
+      }
+
+      function applyFaultDeformation(strainFrac, snapFrac) {
+        const del = THREE.MathUtils.degToRad(state.dip);
+        const sinD = Math.sin(del);
+        const cosD = Math.cos(del);
+        const lam = THREE.MathUtils.degToRad(state.rake);
+
+        // Local slip unit vector (matching faultGroup space before Y strike rotation)
+        const ux = -Math.sin(lam) * cosD;
+        const uy = Math.sin(lam) * sinD;
+        const uz = -Math.cos(lam);
+
+        for (let eIdx = 0; eIdx < deformableEntries.length; eIdx++) {
+          const entry = deformableEntries[eIdx];
+          const pos = entry.geo.attributes.position.array;
+          const base = entry.basePos;
+          const sDists = entry.signedDists;
+          const sgn = entry.side;
+          const count = sDists.length;
+
+          for (let i = 0; i < count; i++) {
+            const absDist = Math.abs(sDists[i]);
+            const disp = sgn * computeDisplacementScalar(absDist, strainFrac, snapFrac);
+            const idx3 = i * 3;
+            pos[idx3] = base[idx3] + ux * disp;
+            pos[idx3 + 1] = base[idx3 + 1] + uy * disp;
+            pos[idx3 + 2] = base[idx3 + 2] + uz * disp;
+          }
+          entry.geo.attributes.position.needsUpdate = true;
+          if (!entry.isLine && strainFrac > 0.001) {
+            entry.geo.computeVertexNormals();
+          }
+        }
+
+        // Move each surface station together with the underlying crustal block
+        const phi = THREE.MathUtils.degToRad(state.strike);
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+        for (let i = 0; i < stations.length; i++) {
+          const st = stations[i];
+          const lx = st.baseX * cosP + st.baseZ * sinP;
+          const sd = lx * sinD + HYPO_DEPTH * cosD;
+          const side = sd >= 0 ? 1 : -1;
+          const disp = side * computeDisplacementScalar(Math.abs(sd), strainFrac, snapFrac);
+          st.root.position.set(
+            st.baseX + faultBasis.u.x * disp,
+            0.02 + faultBasis.u.y * disp,
+            st.baseZ + faultBasis.u.z * disp
+          );
+        }
+
+        // Stress glow builds along locked fault plane during strain buildup, then returns to crisp resting tint
+        const stressGlow = strainFrac * (1 - snapFrac);
+        faultFaceMat.emissiveIntensity = 0.05 + stressGlow * 0.72;
+
+        updateSlipArrows(strainFrac, snapFrac);
+      }
+
+      // ============================================================
+      // 8. Hypocenter & Epicenter Visual Markers
+      // ============================================================
+      const hypoGroup = new THREE.Group();
+      hypoGroup.position.set(0, -HYPO_DEPTH, 0);
+      scene.add(hypoGroup);
+
+      const hypoCoreMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xea580c,
+        emissiveIntensity: 0.75,
+        roughness: 0.25,
+        metalness: 0.2,
+      });
+      const hypoCore = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 24), hypoCoreMat);
+      hypoCore.renderOrder = 3;
+      hypoGroup.add(hypoCore);
+
+      const hypoHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.62, 24, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xfb923c,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+        })
+      );
+      hypoHalo.renderOrder = 3;
+      hypoGroup.add(hypoHalo);
+
+      // Vertical dashed ray connecting hypocenter to surface epicenter
+      const epiRayGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, -HYPO_DEPTH, 0),
+        new THREE.Vector3(0, 0.08, 0),
+      ]);
+      const epiRay = new THREE.Line(
+        epiRayGeo,
+        new THREE.LineDashedMaterial({
+          color: 0xd93829,
+          dashSize: 0.24,
+          gapSize: 0.14,
+          transparent: true,
+          opacity: 0.75,
+        })
+      );
+      epiRay.computeLineDistances();
+      scene.add(epiRay);
+
+      // Surface epicenter star ring
+      const epiMarker = new THREE.Group();
+      epiMarker.position.set(0, 0.06, 0);
+      const epiStarShape = new THREE.Shape();
+      const starPts = 5;
+      for (let i = 0; i < starPts * 2; i++) {
+        const r = i % 2 === 0 ? 0.5 : 0.22;
+        const a = (i / (starPts * 2)) * Math.PI * 2 - Math.PI / 2;
+        if (i === 0) epiStarShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else epiStarShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      epiStarShape.closePath();
+      const epiStarGeo = new THREE.ShapeGeometry(epiStarShape);
+      epiStarGeo.rotateX(-Math.PI / 2);
+      const epiStar = new THREE.Mesh(
+        epiStarGeo,
+        new THREE.MeshBasicMaterial({ color: 0xd93829, side: THREE.DoubleSide })
+      );
+      epiStar.renderOrder = 8;
+      epiMarker.add(epiStar);
+      scene.add(epiMarker);
+
+      // Rupture flash sphere
+      const flashMat = new THREE.MeshBasicMaterial({
+        color: 0xfff3c4,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const flashSphere = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 24), flashMat);
+      flashSphere.position.set(0, -HYPO_DEPTH, 0);
+      flashSphere.visible = false;
+      flashSphere.renderOrder = 9;
+      scene.add(flashSphere);
+
+      // ============================================================
+      // 9. Propagating 3D P-Wave Shell, Surface Wave Ring & Arrows
+      // ============================================================
+      const pWaveUniforms = {
+        uNormal: { value: faultBasis.n.clone() },
+        uSlip: { value: faultBasis.u.clone() },
+        uRadius: { value: 0.0 },
+        uOpacity: { value: 0.0 },
+        uCompColor: { value: new THREE.Color(0xe03a28) },
+        uDilaColor: { value: new THREE.Color(0x1c62c4) },
+      };
+
+      const pWaveMat = new THREE.ShaderMaterial({
+        uniforms: pWaveUniforms,
+        vertexShader: `
+          uniform vec3 uNormal;
+          uniform vec3 uSlip;
+          varying float vAp;
+          varying float vWorldY;
+          void main() {
+            vec3 rHat = normalize(position);
+            vAp = 2.0 * dot(rHat, uNormal) * dot(rHat, uSlip);
+            // Keep strictly spherical so the 3D shell aligns exactly with the circular surface ring
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldY = wp.y;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          uniform vec3 uCompColor;
+          uniform vec3 uDilaColor;
+          varying float vAp;
+          varying float vWorldY;
+          void main() {
+            // Clip smoothly below ground surface? No, keep full 3D sphere fading gracefully above ground
+            float aboveFade = vWorldY > 0.08 ? 0.14 : 1.0;
+            float mag = smoothstep(0.0, 0.72, abs(vAp));
+            vec3 baseCol = vAp >= 0.0 ? uCompColor : uDilaColor;
+            // Subtle pale nodal plane contour line
+            float nodal = 1.0 - smoothstep(0.0, 0.06, abs(vAp));
+            vec3 col = mix(baseCol, vec3(0.97, 0.98, 1.0), nodal * 0.85);
+            float alpha = uOpacity * aboveFade * (0.28 + 0.56 * mag + 0.28 * nodal);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const pWaveShell = new THREE.Mesh(new THREE.SphereGeometry(1, 56, 40), pWaveMat);
+      pWaveShell.position.set(0, -HYPO_DEPTH, 0);
+      pWaveShell.visible = false;
+      pWaveShell.renderOrder = 3;
+      scene.add(pWaveShell);
+
+      // Surface intersection ring of the P-wave (razor-sharp ring sweeping across stations!)
+      const pSurfUniforms = {
+        uNormal: { value: faultBasis.n.clone() },
+        uSlip: { value: faultBasis.u.clone() },
+        uHypoDepth: { value: HYPO_DEPTH },
+        uRadius: { value: 0.0 },
+        uOpacity: { value: 0.0 },
+        uCompColor: { value: new THREE.Color(0xd93829) },
+        uDilaColor: { value: new THREE.Color(0x1c62c4) },
+      };
+
+      const pSurfMat = new THREE.ShaderMaterial({
+        uniforms: pSurfUniforms,
+        vertexShader: `
+          varying vec2 vXZ;
+          void main() {
+            vXZ = position.xz;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uNormal;
+          uniform vec3 uSlip;
+          uniform float uHypoDepth;
+          uniform float uRadius;
+          uniform float uOpacity;
+          uniform vec3 uCompColor;
+          uniform vec3 uDilaColor;
+          varying vec2 vXZ;
+          void main() {
+            float rh = length(vXZ);
+            if (rh > ${BLOCK_RADIUS.toFixed(1)} + 0.25) discard;
+            float r3 = sqrt(rh * rh + uHypoDepth * uHypoDepth);
+            float dist = abs(r3 - uRadius);
+            if (dist > 0.72) discard;
+
+            // Band intensity with leading edge sharpness
+            float core = exp(-(dist * dist) / 0.06);
+            float trail = smoothstep(0.72, 0.0, dist) * 0.45;
+            float intensity = max(core, trail);
+
+            vec3 rHat = normalize(vec3(vXZ.x, uHypoDepth, vXZ.y));
+            float ap = 2.0 * dot(rHat, uNormal) * dot(rHat, uSlip);
+            vec3 col = ap >= 0.0 ? uCompColor : uDilaColor;
+            float nodal = 1.0 - smoothstep(0.0, 0.06, abs(ap));
+            col = mix(col, vec3(0.92, 0.94, 0.97), nodal * 0.85);
+            float alpha = uOpacity * intensity * (0.35 + 0.65 * smoothstep(0.0, 0.4, abs(ap)));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const pSurfGeo = new THREE.PlaneGeometry(BLOCK_RADIUS * 2.2, BLOCK_RADIUS * 2.2, 1, 1);
+      pSurfGeo.rotateX(-Math.PI / 2);
+      const pSurfRing = new THREE.Mesh(pSurfGeo, pSurfMat);
+      pSurfRing.position.y = 0.055;
+      pSurfRing.visible = false;
+      pSurfRing.renderOrder = 7;
+      scene.add(pSurfRing);
+
+      // Subtle S-wave expanding wireframe/ring (toggleable)
+      const sWaveMat = new THREE.MeshBasicMaterial({
+        color: 0xd97706,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      });
+      const sWaveShell = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), sWaveMat);
+      sWaveShell.position.set(0, -HYPO_DEPTH, 0);
+      sWaveShell.visible = false;
+      sWaveShell.renderOrder = 3;
+      scene.add(sWaveShell);
+
+      // Surface S-wave ring
+      const sSurfGeo = new THREE.RingGeometry(0.94, 1.0, 64);
+      sSurfGeo.rotateX(-Math.PI / 2);
+      const sSurfMat = new THREE.MeshBasicMaterial({
+        color: 0xd97706,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const sSurfRing = new THREE.Mesh(sSurfGeo, sSurfMat);
+      sSurfRing.position.y = 0.065;
+      sSurfRing.visible = false;
+      sSurfRing.renderOrder = 7;
+      scene.add(sSurfRing);
+
+      // Dynamic push/pull radial arrows riding the surface P-wave ring (16 azimuths)
+      const waveArrowsGroup = new THREE.Group();
+      scene.add(waveArrowsGroup);
+      const waveArrows = [];
+      const arrowConeGeo = new THREE.ConeGeometry(0.18, 0.44, 10);
+      arrowConeGeo.rotateZ(-Math.PI / 2);
+      const arrowShaftGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.56, 8);
+      arrowShaftGeo.rotateZ(-Math.PI / 2);
+      for (let i = 0; i < 16; i++) {
+        const az = (i / 16) * Math.PI * 2;
+        const g = new THREE.Group();
+        const m = new THREE.MeshBasicMaterial({ color: 0xd93829, transparent: true, opacity: 0.9 });
+        const shaft = new THREE.Mesh(arrowShaftGeo, m);
+        shaft.position.x = 0.28;
+        const cone = new THREE.Mesh(arrowConeGeo, m);
+        cone.position.x = 0.64;
+        g.add(shaft, cone);
+        g.visible = false;
+        g.renderOrder = 8;
+        waveArrowsGroup.add(g);
+        waveArrows.push({ group: g, mat: m, az });
+      }
+
+      // ============================================================
+      // 10. Composite 3D Surface Seismic Stations (16 stations)
+      // ============================================================
+      const stations = [];
+      const clickableHitboxes = [];
+
+      const staPadGeo = new THREE.CylinderGeometry(0.46, 0.52, 0.14, 8);
+      const staBodyGeo = new THREE.CylinderGeometry(0.24, 0.27, 0.38, 16);
+      const staDomeGeo = new THREE.SphereGeometry(0.26, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.65);
+      const staAntGeo = new THREE.CylinderGeometry(0.022, 0.028, 0.52, 8);
+      const staTipGeo = new THREE.SphereGeometry(0.055, 10, 10);
+      const staSolarGeo = new THREE.BoxGeometry(0.32, 0.03, 0.22);
+      const staRingGeo = new THREE.RingGeometry(0.58, 0.72, 28);
+      staRingGeo.rotateX(-Math.PI / 2);
+      const staSelectGeo = new THREE.RingGeometry(0.78, 0.93, 32);
+      staSelectGeo.rotateX(-Math.PI / 2);
+      const staHitGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12);
+
+      const padMat = new THREE.MeshStandardMaterial({ color: 0xd0d5dc, roughness: 0.9, metalness: 0.04 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.34, metalness: 0.78 });
+      const antMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.8 });
+      const solarMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.22, metalness: 0.65 });
+      const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+
+      function createStation(id, radius, azDeg) {
+        const az = THREE.MathUtils.degToRad(azDeg);
+        // Three.js: North = -Z, East = +X
+        const x = Math.sin(az) * radius;
+        const z = -Math.cos(az) * radius;
+
+        const root = new THREE.Group();
+        root.position.set(x, 0.02, z);
+        scene.add(root);
+
+        // Moving sensor body (jolts dynamically on wave arrival)
+        const rig = new THREE.Group();
+        root.add(rig);
+
+        const pad = new THREE.Mesh(staPadGeo, padMat);
+        pad.position.y = 0.07;
+        pad.castShadow = !isSoftwareGl;
+        pad.receiveShadow = true;
+        rig.add(pad);
+
+        const body = new THREE.Mesh(staBodyGeo, bodyMat);
+        body.position.y = 0.33;
+        body.castShadow = !isSoftwareGl;
+        rig.add(body);
+
+        const domeMat = new THREE.MeshStandardMaterial({
+          color: COL_WAIT.clone(),
+          emissive: 0x000000,
+          emissiveIntensity: 0,
+          roughness: 0.35,
+          metalness: 0.25,
+        });
+        const dome = new THREE.Mesh(staDomeGeo, domeMat);
+        dome.position.y = 0.5;
+        dome.castShadow = !isSoftwareGl;
+        rig.add(dome);
+
+        const ant = new THREE.Mesh(staAntGeo, antMat);
+        ant.position.set(0.14, 0.72, -0.06);
+        rig.add(ant);
+
+        const tip = new THREE.Mesh(staTipGeo, domeMat);
+        tip.position.set(0.14, 0.99, -0.06);
+        rig.add(tip);
+
+        const solar = new THREE.Mesh(staSolarGeo, solarMat);
+        solar.position.set(-0.22, 0.42, 0.16);
+        solar.rotation.x = 0.5;
+        rig.add(solar);
+
+        // Ground polarity halo ring
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: COL_WAIT.clone(),
+          transparent: true,
+          opacity: 0.35,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const halo = new THREE.Mesh(staRingGeo, haloMat);
+        halo.position.y = 0.04;
+        halo.renderOrder = 8;
+        root.add(halo);
+
+        // Selection ring
+        const selMat = new THREE.MeshBasicMaterial({
+          color: 0x0f172a,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const selRing = new THREE.Mesh(staSelectGeo, selMat);
+        selRing.position.y = 0.05;
+        selRing.visible = false;
+        selRing.renderOrder = 9;
+        root.add(selRing);
+
+        // Floating sprite label
+        const code = `S${String(id + 1).padStart(2, '0')}`;
+        const label = makeTextSprite(code, '#0f172a', 'rgba(255,255,255,0.9)', 0.72, 44);
+        label.sprite.position.set(0, 1.54, 0);
+        root.add(label.sprite);
+
+        // Dedicated raycast hitbox on layer 1
+        const hitbox = new THREE.Mesh(staHitGeo, hitMat);
+        hitbox.position.y = 0.6;
+        hitbox.userData.stationIdx = id;
+        hitbox.layers.set(1);
+        root.add(hitbox);
+        clickableHitboxes.push(hitbox);
+
+        // Hypocentral ray & timing
+        const rVec = new THREE.Vector3(x, HYPO_DEPTH, z);
+        const hypoDist = rVec.length();
+        const rHat = rVec.clone().normalize();
+        const tp = hypoDist / V_P;
+        const ts = hypoDist / V_S;
+
+        const stationObj = {
+          id,
+          code,
+          x,
+          z,
+          baseX: x,
+          baseZ: z,
+          radius,
+          azDeg,
+          hypoDist,
+          rHat,
+          tp,
+          ts,
+          ap: 0,
+          sVec: { x: 0, y: 0, z: 0 },
+          arrived: false,
+          popScale: 0,
+          root,
+          rig,
+          domeMat,
+          haloMat,
+          selRing,
+          label,
+        };
+        stations.push(stationObj);
+      }
+
+      // Inner ring: 6 stations evenly spaced (30° offset so none sit right on cardinal fault)
+      for (let i = 0; i < 6; i++) {
+        createStation(i, 3.85, i * 60 + 25);
+      }
+      // Outer ring: 10 stations covering all azimuths
+      for (let i = 0; i < 10; i++) {
+        createStation(6 + i, 7.55, i * 36 + 12);
+      }
+
+      function updateStationLabel(st, arrived) {
+        const { ctx, canvas, tex } = st.label;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        let text = st.code;
+        let fg = '#0f172a';
+        let borderCol = 'rgba(15,23,42,0.16)';
+        let bg = 'rgba(255,255,255,0.92)';
+
+        if (arrived) {
+          const cls = getPolarityClass(st.ap);
+          if (cls === 'comp') {
+            text = `${st.code} ▲+`;
+            fg = '#b91c1c';
+            borderCol = 'rgba(217,56,41,0.55)';
+            bg = 'rgba(255,244,242,0.96)';
+          } else if (cls === 'dila') {
+            text = `${st.code} ▼−`;
+            fg = '#1d4ed8';
+            borderCol = 'rgba(28,98,196,0.55)';
+            bg = 'rgba(240,246,255,0.96)';
+          } else {
+            text = `${st.code} ◆`;
+            fg = '#92400e';
+            borderCol = 'rgba(194,120,3,0.55)';
+            bg = 'rgba(255,250,235,0.96)';
+          }
+        }
+
+        const padX = 16;
+        const padY = 12;
+        const w = canvas.width - padX * 2;
+        const h = canvas.height - padY * 2;
+        const r = 18;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(padX + r, padY);
+        ctx.arcTo(padX + w, padY, padX + w, padY + h, r);
+        ctx.arcTo(padX + w, padY + h, padX, padY + h, r);
+        ctx.arcTo(padX, padY + h, padX, padY, r);
+        ctx.arcTo(padX, padY, padX + w, padY, r);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.fillStyle = fg;
+        ctx.font = '700 42px "IBM Plex Mono", "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+        tex.needsUpdate = true;
+      }
+
+      function recomputeStationRadiation() {
+        updateFaultBasis();
+        for (const st of stations) {
+          const rad = computeRadiation(st.rHat);
+          st.ap = rad.ap;
+          st.sVec = rad.sVec;
+        }
+        pWaveUniforms.uNormal.value.copy(faultBasis.n);
+        pWaveUniforms.uSlip.value.copy(faultBasis.u);
+        pSurfUniforms.uNormal.value.copy(faultBasis.n);
+        pSurfUniforms.uSlip.value.copy(faultBasis.u);
+      }
+
+      function resetStationsVisual() {
+        for (const st of stations) {
+          st.arrived = false;
+          st.popScale = 0;
+          st.root.position.set(st.baseX, 0.02, st.baseZ);
+          st.rig.position.set(0, 0, 0);
+          st.rig.scale.set(1, 1, 1);
+          st.domeMat.color.copy(COL_WAIT);
+          st.domeMat.emissive.setHex(0x000000);
+          st.domeMat.emissiveIntensity = 0;
+          st.haloMat.color.copy(COL_WAIT);
+          st.haloMat.opacity = 0.35;
+          updateStationLabel(st, false);
+        }
+      }
+
+      function updateSelectionRings() {
+        for (const st of stations) {
+          const isSel = state.seismoOpen && st.id === state.selectedStationIdx;
+          const isHov = st.id === state.hoveredStationIdx;
+          st.selRing.visible = isSel || isHov;
+          st.selRing.material.opacity = isSel ? 0.95 : 0.45;
+          st.selRing.scale.setScalar(isSel ? 1.0 : 0.92);
+        }
+      }
+
+      // ============================================================
+      // 11. Interactive Beachball (Lower-Hemisphere Schmidt Projection)
+      // ============================================================
+      const beachCanvas = document.getElementById('beachball-canvas');
+      const beachCtx = beachCanvas.getContext('2d');
+      const beachDots = []; // screen coords for click picking
+
+      function drawBeachball() {
+        const w = beachCanvas.width;
+        const h = beachCanvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const R = w * 0.44;
+
+        beachCtx.clearRect(0, 0, w, h);
+
+        // Hide the focal mechanism solution until 8.0s post-rupture
+        if (!state.mechanismRevealed) {
+          beachDots.length = 0;
+          beachCanvas.style.cursor = 'default';
+          beachCanvas.title = '地震後第 8 秒顯示下半球震源機制解';
+
+          beachCtx.save();
+          beachCtx.beginPath();
+          beachCtx.arc(cx, cy, R, 0, Math.PI * 2);
+          beachCtx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+          beachCtx.fill();
+          beachCtx.setLineDash([7, 6]);
+          beachCtx.strokeStyle = 'rgba(71, 85, 105, 0.55)';
+          beachCtx.lineWidth = 2.5;
+          beachCtx.stroke();
+          beachCtx.setLineDash([]);
+
+          beachCtx.fillStyle = '#64748b';
+          beachCtx.font = '700 44px "IBM Plex Mono", "Noto Sans TC", sans-serif';
+          beachCtx.textAlign = 'center';
+          beachCtx.textBaseline = 'middle';
+          beachCtx.fillText('?', cx, cy + 2);
+          beachCtx.restore();
+          return;
+        }
+
+        beachCanvas.style.cursor = 'pointer';
+        beachCanvas.title = '下半球震源球（可點擊圓點選擇測站）';
+
+        // Pixel-exact equal-area lower hemisphere radiation pattern
+        const img = beachCtx.createImageData(w, h);
+        const data = img.data;
+        const nx = faultBasis.n.x;
+        const ny = faultBasis.n.y;
+        const nz = faultBasis.n.z;
+        const ux = faultBasis.u.x;
+        const uy = faultBasis.u.y;
+        const uz = faultBasis.u.z;
+
+        for (let py = 0; py < h; py++) {
+          for (let px = 0; px < w; px++) {
+            const xb = (px - cx) / R;
+            const yb = (py - cy) / R;
+            const rb = Math.hypot(xb, yb);
+            if (rb > 1.0) continue;
+
+            // Invert Schmidt equal-area projection: rho = sqrt(2) * sin(i/2)
+            const sinHalf = Math.min(1, rb / Math.SQRT2);
+            const inc = 2 * Math.asin(sinHalf); // plunge angle from straight down
+            const az = Math.atan2(xb, -yb); // clockwise from North
+
+            const sinI = Math.sin(inc);
+            const rE = sinI * Math.sin(az);
+            const rU = -Math.cos(inc);
+            const rS = -sinI * Math.cos(az);
+
+            const ap = 2 * (rE * nx + rU * ny + rS * nz) * (rE * ux + rU * uy + rS * uz);
+            const idx = (py * w + px) * 4;
+
+            if (Math.abs(ap) < 0.04) {
+              // Crisp nodal curve
+              data[idx] = 45;
+              data[idx + 1] = 55;
+              data[idx + 2] = 72;
+              data[idx + 3] = 255;
+            } else if (ap > 0) {
+              // Compression (warm coral red)
+              const t = Math.min(1, Math.abs(ap) * 1.15);
+              data[idx] = Math.round(230 - t * 14);
+              data[idx + 1] = Math.round(130 - t * 72);
+              data[idx + 2] = Math.round(120 - t * 78);
+              data[idx + 3] = 255;
+            } else {
+              // Dilatation (cool soft blue/white)
+              const t = Math.min(1, Math.abs(ap) * 1.1);
+              data[idx] = Math.round(240 - t * 56);
+              data[idx + 1] = Math.round(246 - t * 38);
+              data[idx + 2] = Math.round(252 - t * 14);
+              data[idx + 3] = 255;
+            }
+          }
+        }
+        beachCtx.putImageData(img, 0, 0);
+
+        // Outer border ring
+        beachCtx.strokeStyle = '#0f172a';
+        beachCtx.lineWidth = 3;
+        beachCtx.beginPath();
+        beachCtx.arc(cx, cy, R, 0, Math.PI * 2);
+        beachCtx.stroke();
+
+        // Plot each seismic station onto the lower hemisphere (antipodal ray)
+        beachDots.length = 0;
+        for (const st of stations) {
+          const iAngle = Math.atan2(st.radius, HYPO_DEPTH); // plunge angle from nadir
+          const rho = Math.SQRT2 * Math.sin(iAngle / 2);
+          const azAnt = THREE.MathUtils.degToRad(st.azDeg) + Math.PI;
+          const sx = cx + rho * Math.sin(azAnt) * R;
+          const sy = cy - rho * Math.cos(azAnt) * R;
+          beachDots.push({ idx: st.id, x: sx, y: sy });
+
+          const isSel = state.seismoOpen && st.id === state.selectedStationIdx;
+          const cls = getPolarityClass(st.ap);
+          beachCtx.beginPath();
+          beachCtx.arc(sx, sy, isSel ? 7.5 : 4.5, 0, Math.PI * 2);
+          if (st.arrived) {
+            beachCtx.fillStyle = cls === 'comp' ? '#b91c1c' : cls === 'dila' ? '#1d4ed8' : '#d97706';
+          } else {
+            beachCtx.fillStyle = 'rgba(255,255,255,0.88)';
+          }
+          beachCtx.fill();
+          beachCtx.strokeStyle = isSel ? '#0f172a' : 'rgba(15,23,42,0.55)';
+          beachCtx.lineWidth = isSel ? 3 : 1.5;
+          beachCtx.stroke();
+        }
+      }
+
+      beachCanvas.addEventListener('click', (e) => {
+        const rect = beachCanvas.getBoundingClientRect();
+        const scaleX = beachCanvas.width / rect.width;
+        const scaleY = beachCanvas.height / rect.height;
+        const mx = (e.clientX - rect.left) * scaleX;
+        const my = (e.clientY - rect.top) * scaleY;
+
+        let best = -1;
+        let bestDist = 20;
+        for (const d of beachDots) {
+          const dist = Math.hypot(mx - d.x, my - d.y);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = d.idx;
+          }
+        }
+        if (best >= 0) {
+          selectStation(best);
+        }
+      });
+
+      // ============================================================
+      // 12. High-DPI 3-Component Seismogram Renderer
+      // ============================================================
+      const seismoCanvas = document.getElementById('seismo-canvas');
+      const seismoCtx = seismoCanvas.getContext('2d');
+
+      function drawSeismogram() {
+        if (!state.seismoOpen) return;
+        const st = stations[state.selectedStationIdx];
+        if (!st) return;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = seismoCanvas.clientWidth || 346;
+        const cssH = seismoCanvas.clientHeight || 266;
+        if (seismoCanvas.width !== Math.round(cssW * dpr) || seismoCanvas.height !== Math.round(cssH * dpr)) {
+          seismoCanvas.width = Math.round(cssW * dpr);
+          seismoCanvas.height = Math.round(cssH * dpr);
+        }
+
+        const ctx = seismoCtx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        const padL = 50;
+        const padR = 12;
+        const padT = 12;
+        const padB = 25;
+        const plotW = cssW - padL - padR;
+        const plotH = cssH - padT - padB;
+        const laneH = plotH / 3;
+        const tMax = SIM_TOTAL_WAVE_TIME;
+
+        // Current trace cutoff time
+        const curT =
+          state.phase === 'idle' || state.phase === 'strain'
+            ? -1
+            : state.phase === 'done'
+              ? tMax
+              : Math.min(tMax, state.waveTime);
+
+        const components = [
+          { key: 'e', label: 'E–W', sub: '+E / −W', color: '#0f766e', signDir: st.ap * st.rHat.x },
+          { key: 'n', label: 'N–S', sub: '+N / −S', color: '#4338ca', signDir: st.ap * -st.rHat.z },
+          { key: 'u', label: 'U–D', sub: '+U / −D', color: '#b91c1c', signDir: st.ap * st.rHat.y },
+        ];
+
+        // Vertical time grid lines
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.07)';
+        ctx.lineWidth = 1;
+        ctx.font = '11.5px "IBM Plex Mono", monospace';
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let t = 0; t <= tMax; t += 2) {
+          const x = padL + (t / tMax) * plotW;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + plotH);
+          ctx.stroke();
+          if (t % 4 === 0) {
+            ctx.fillText(`${t}s`, x, padT + plotH + 6);
+          }
+        }
+
+        // P and S arrival dashed guides (shown only once each wave arrives)
+        const drawArrivalMarker = (tArr, label, color) => {
+          if (tArr > tMax) return;
+          const x = padL + (tArr / tMax) * plotW;
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + plotH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = color;
+          ctx.font = '700 12px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(label, Math.min(x + 3, padL + plotW - 14), padT + 2);
+          ctx.restore();
+        };
+
+        if (curT >= st.tp) drawArrivalMarker(st.tp, 'P', 'rgba(217,56,41,0.82)');
+        if (curT >= st.ts) drawArrivalMarker(st.ts, 'S', 'rgba(194,120,3,0.85)');
+
+        // Draw each component lane with user-configurable amplitude gain
+        const ampScale = laneH * 0.2 * state.seismoGain;
+        const samples = 280;
+
+        components.forEach((comp, idx) => {
+          const yc = padT + laneH * idx + laneH / 2;
+
+          // Lane divider
+          if (idx > 0) {
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.1)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, padT + laneH * idx);
+            ctx.lineTo(cssW, padT + laneH * idx);
+            ctx.stroke();
+          }
+
+          // Zero baseline
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(padL, yc);
+          ctx.lineTo(padL + plotW, yc);
+          ctx.stroke();
+
+          // Channel label
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '600 12.5px "IBM Plex Mono", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(comp.label, 6, yc - 8);
+          ctx.fillStyle = '#64748b';
+          ctx.font = '11px "IBM Plex Mono", sans-serif';
+          ctx.fillText(comp.sub, 6, yc + 8);
+
+          const plotY = (val) => yc - THREE.MathUtils.clamp(val * ampScale, -laneH * 0.44, laneH * 0.44);
+
+          if (curT >= 0) {
+            // Active recorded trace up to curT (nothing plotted before earthquake occurs)
+            ctx.strokeStyle = comp.color;
+            ctx.lineWidth = 1.65;
+            ctx.beginPath();
+            const nSteps = Math.max(2, Math.round((curT / tMax) * samples));
+            for (let s = 0; s <= nSteps; s++) {
+              const t = (s / nSteps) * curT;
+              const val = evalSeismogramSample(st, t)[comp.key];
+              const x = padL + (t / tMax) * plotW;
+              const y = plotY(val);
+              if (s === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+
+          // Emphasize P-wave first half-cycle onset only after P wave arrives
+          if (curT > st.tp + 0.02 && Math.abs(comp.signDir) > 0.015) {
+            const onsetEnd = Math.min(st.tp + 0.23, curT);
+            ctx.save();
+            ctx.strokeStyle = st.ap > 0 ? '#d93829' : '#1c62c4';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            const segs = 16;
+            for (let s = 0; s <= segs; s++) {
+              const t = THREE.MathUtils.lerp(st.tp, onsetEnd, s / segs);
+              const val = evalSeismogramSample(st, t)[comp.key];
+              const x = padL + (t / tMax) * plotW;
+              const y = plotY(val);
+              if (s === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // First-motion arrow badge only after P wave arrives at this station
+          if (curT >= st.tp && Math.abs(comp.signDir) > 0.02) {
+            const px = padL + (st.tp / tMax) * plotW;
+            const dir = comp.signDir > 0 ? -1 : 1; // canvas Y up is negative
+            ctx.fillStyle = st.ap > 0 ? '#d93829' : '#1c62c4';
+            ctx.font = '700 14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(dir < 0 ? '↑' : '↓', Math.min(px + 9, padL + plotW - 7), yc + dir * 20);
+          }
+        });
+
+        // Subtle empty-state label before earthquake starts
+        if (curT < 0) {
+          ctx.fillStyle = 'rgba(100, 116, 139, 0.8)';
+          ctx.font = '500 13px "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('按下「發生地震」後開始記錄震波', padL + plotW / 2, padT + 14);
+        }
+
+        // Live scrolling cursor line
+        if (curT >= 0 && curT < tMax) {
+          const cx = padL + (curT / tMax) * plotW;
+          ctx.strokeStyle = 'rgba(217, 56, 41, 0.85)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(cx, padT);
+          ctx.lineTo(cx, padT + plotH);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 13. UI Synchronization & Interactions
+      // ============================================================
+      const elStrike = document.getElementById('slider-strike');
+      const elDip = document.getElementById('slider-dip');
+      const elRake = document.getElementById('slider-rake');
+      const elValStrike = document.getElementById('val-strike');
+      const elValDip = document.getElementById('val-dip');
+      const elValRake = document.getElementById('val-rake');
+      const elFaultType = document.getElementById('fault-type-label');
+      const elBeachSub = document.getElementById('beachball-sub');
+      const elPhaseLabel = document.getElementById('phase-label');
+      const elPhaseTime = document.getElementById('phase-time');
+      const elPhaseFill = document.getElementById('phase-fill');
+      const elSeismoPanel = document.getElementById('seismo-panel');
+      const elStaCode = document.getElementById('seismo-sta-code');
+      const elStaPol = document.getElementById('seismo-polarity');
+      const elStaMeta = document.getElementById('seismo-sta-meta');
+      const elStatTp = document.getElementById('stat-tp');
+      const elStatTs = document.getElementById('stat-ts');
+      const elStatAp = document.getElementById('stat-ap');
+      const elSeismoNote = document.getElementById('seismo-note');
+      const elTooltip = document.getElementById('station-tooltip');
+
+      function updateSeismoHeader() {
+        const st = stations[state.selectedStationIdx];
+        if (!st) return;
+        const info = getPolarityLabel(st.ap, st.arrived);
+
+        elStaCode.textContent = `測站 ${st.code}`;
+        if (st.arrived) {
+          elStaPol.textContent = `P波初動：${info.text}`;
+          elStaPol.className = `seismo-polarity-text ${info.cls}`;
+        } else {
+          elStaPol.textContent = '等待 P 波到達';
+          elStaPol.className = 'seismo-polarity-text wait';
+        }
+        elStaMeta.textContent = `方位角 ${st.azDeg}° · 震央距 ${st.radius.toFixed(1)} km · 震源距 ${st.hypoDist.toFixed(1)} km`;
+
+        const sArrived = state.phase === 'done' || (state.phase === 'propagating' && state.waveTime >= st.ts);
+        elStatTp.textContent = st.arrived ? `${st.tp.toFixed(2)} s` : '-- s';
+        elStatTs.textContent = sArrived ? `${st.ts.toFixed(2)} s` : '-- s';
+        elStatAp.textContent = st.arrived ? `${st.ap >= 0 ? '+' : ''}${st.ap.toFixed(2)}` : '--';
+
+        if (!st.arrived) {
+          elSeismoNote.textContent =
+            state.phase === 'idle'
+              ? '按下「發生地震」後，此測站將在 P 波到達時記錄震波與初動方向。'
+              : 'P 波尚未到達此測站，請等待震波傳遞。';
+        } else {
+          const dirE = st.ap * st.rHat.x >= 0 ? '+E 朝東' : '−W 朝西';
+          const dirN = st.ap * -st.rHat.z >= 0 ? '+N 朝北' : '−S 朝南';
+          const dirU = st.ap * st.rHat.y >= 0 ? '+U 向上' : '−D 向下';
+          elSeismoNote.textContent =
+            Math.abs(st.ap) <= NODAL_EPS
+              ? '此測站位於節面附近，理論 P 波初動振幅極小。可切換其他測站對比 S 波振幅。'
+              : `此站 P 波初動分量方向：${dirE}、${dirN}、${dirU}（${st.ap > 0 ? '背離震源推動' : '朝向震源拉動'}）。`;
+        }
+      }
+
+      const elSliderGain = document.getElementById('slider-gain');
+      const elValGain = document.getElementById('val-gain');
+
+      elSliderGain.addEventListener('input', () => {
+        state.seismoGain = Number(elSliderGain.value);
+        elValGain.textContent = `${state.seismoGain.toFixed(1)}×`;
+        drawSeismogram();
+      });
+
+      function selectStation(idx) {
+        state.selectedStationIdx = (idx + stations.length) % stations.length;
+        state.seismoOpen = true;
+        elSeismoPanel.classList.remove('hidden');
+        updateSelectionRings();
+        updateSeismoHeader();
+        drawBeachball();
+        drawSeismogram();
+        requestRender();
+      }
+
+      function updateMechanismRevealUI() {
+        const revealed = state.mechanismRevealed;
+        auxPlaneGroup.visible = revealed;
+        if (revealed) {
+          elFaultType.textContent = computeFaultTypeName(state.rake);
+          elBeachSub.innerHTML = '棕：斷層面 · 藍：輔助面<br />點擊圓點可切換測站';
+        } else {
+          elFaultType.textContent = '震源機制解';
+          elBeachSub.textContent = '地震後顯示';
+        }
+      }
+
+      function syncSlidersUI() {
+        elStrike.value = String(state.strike);
+        elDip.value = String(state.dip);
+        elRake.value = String(state.rake);
+        elValStrike.textContent = `${state.strike}°`;
+        elValDip.textContent = `${state.dip}°`;
+        elValRake.textContent = `${state.rake}°`;
+        updateMechanismRevealUI();
+      }
+
+      function clearPresetActive() {
+        document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+      }
+
+      function resetSimulation(keepSeismo = true) {
+        state.phase = 'idle';
+        state.elapsed = 0;
+        state.waveTime = 0;
+        state.mechanismRevealed = false;
+
+        pWaveShell.visible = false;
+        pSurfRing.visible = false;
+        sWaveShell.visible = false;
+        sSurfRing.visible = false;
+        flashSphere.visible = false;
+        waveArrows.forEach((a) => (a.group.visible = false));
+
+        applyFaultDeformation(0, 0);
+        resetStationsVisual();
+        recomputeStationRadiation();
+        updateMechanismRevealUI();
+        drawBeachball();
+
+        elPhaseLabel.textContent = '就緒 · 調整斷層參數後按下發生地震';
+        elPhaseTime.textContent = '0.0 s';
+        elPhaseFill.style.width = '0%';
+
+        if (!keepSeismo) {
+          state.seismoOpen = false;
+          elSeismoPanel.classList.add('hidden');
+        }
+        updateSelectionRings();
+        updateSeismoHeader();
+        drawSeismogram();
+        requestRender();
+      }
+
+      function onFaultParamChange() {
+        state.strike = Number(elStrike.value);
+        state.dip = Number(elDip.value);
+        state.rake = Number(elRake.value);
+        syncSlidersUI();
+        rebuildFaultBlocks();
+        recomputeStationRadiation();
+        if (state.phase !== 'idle') {
+          resetSimulation(true);
+        } else {
+          drawBeachball();
+          updateSeismoHeader();
+          drawSeismogram();
+          requestRender();
+        }
+      }
+
+      elStrike.addEventListener('input', () => {
+        clearPresetActive();
+        onFaultParamChange();
+      });
+      elDip.addEventListener('input', () => {
+        clearPresetActive();
+        onFaultParamChange();
+      });
+      elRake.addEventListener('input', () => {
+        clearPresetActive();
+        onFaultParamChange();
+      });
+
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = FAULT_PRESETS[btn.dataset.preset];
+          if (!p) return;
+          document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.strike = p.strike;
+          state.dip = p.dip;
+          state.rake = p.rake;
+          syncSlidersUI();
+          rebuildFaultBlocks();
+          recomputeStationRadiation();
+          resetSimulation(true);
+        });
+      });
+
+      document.getElementById('btn-toggle-swave').addEventListener('click', (e) => {
+        state.showSWave = !state.showSWave;
+        const btn = e.currentTarget;
+        btn.classList.toggle('active', state.showSWave);
+        btn.textContent = state.showSWave ? '開啟' : '關閉';
+        btn.setAttribute('aria-pressed', String(state.showSWave));
+        if (!state.showSWave) {
+          sWaveShell.visible = false;
+          sSurfRing.visible = false;
+        }
+        requestRender();
+      });
+
+      function triggerEarthquake() {
+        resetSimulation(true);
+        state.phase = 'strain';
+        state.elapsed = 0;
+        state.waveTime = 0;
+        elPhaseLabel.textContent = '岩層受應力彎曲，累積彈性應變能量…';
+        startSimLoop();
+      }
+
+      document.getElementById('btn-trigger').addEventListener('click', triggerEarthquake);
+      document.getElementById('btn-reset').addEventListener('click', () => resetSimulation(true));
+      document.getElementById('btn-close-seismo').addEventListener('click', () => {
+        state.seismoOpen = false;
+        elSeismoPanel.classList.add('hidden');
+        updateSelectionRings();
+        drawBeachball();
+        requestRender();
+      });
+      document.getElementById('btn-prev-sta').addEventListener('click', () => {
+        selectStation(state.selectedStationIdx - 1);
+      });
+      document.getElementById('btn-next-sta').addEventListener('click', () => {
+        selectStation(state.selectedStationIdx + 1);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.key === ' ') {
+          e.preventDefault();
+          triggerEarthquake();
+        }
+      });
+
+      // ============================================================
+      // 14. Raycasting (Station Hover & Click on Layer 1)
+      // ============================================================
+      const raycaster = new THREE.Raycaster();
+      raycaster.layers.set(1);
+      const pointer = new THREE.Vector2();
+      let pointerDownPos = { x: 0, y: 0 };
+      let lastHoverCheck = 0;
+
+      function updatePointer(e) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      }
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        pointerDownPos.x = e.clientX;
+        pointerDownPos.y = e.clientY;
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        // Ignore orbit drags
+        if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+        updatePointer(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickableHitboxes, false);
+        if (hits.length > 0) {
+          selectStation(hits[0].object.userData.stationIdx);
+        }
+      });
+
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        const now = performance.now();
+        if (now - lastHoverCheck < 40) return;
+        lastHoverCheck = now;
+
+        updatePointer(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickableHitboxes, false);
+        if (hits.length > 0) {
+          const idx = hits[0].object.userData.stationIdx;
+          const st = stations[idx];
+          renderer.domElement.style.cursor = 'pointer';
+          if (state.hoveredStationIdx !== idx) {
+            state.hoveredStationIdx = idx;
+            updateSelectionRings();
+            requestRender();
+          }
+          const pol = getPolarityLabel(st.ap, st.arrived);
+          elTooltip.textContent = `測站 ${st.code} · 方位 ${st.azDeg}° · ${pol.short}`;
+          elTooltip.style.left = `${e.clientX}px`;
+          elTooltip.style.top = `${e.clientY}px`;
+          elTooltip.classList.add('visible');
+        } else {
+          renderer.domElement.style.cursor = '';
+          elTooltip.classList.remove('visible');
+          if (state.hoveredStationIdx !== -1) {
+            state.hoveredStationIdx = -1;
+            updateSelectionRings();
+            requestRender();
+          }
+        }
+      });
+
+      renderer.domElement.addEventListener('pointerleave', () => {
+        elTooltip.classList.remove('visible');
+      });
+
+      // ============================================================
+      // 15. Simulation Step & Software-WebGL-Safe Render Scheduling
+      // ============================================================
+      let frameId = 0;
+      let renderBusy = false;
+      let renderDirty = false;
+      let lastTickMs = 0;
+      let simLoopActive = false;
+
+      function afterDraw(cb) {
+        const gl = renderer.getContext();
+        if (gl && gl.fenceSync) {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            const s = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (s === gl.UNSIGNALED) {
+              frameId = window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              frameId = window.setTimeout(cb, 80);
+            }
+          };
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          frameId = window.setTimeout(cb, 80);
+        }
+      }
+
+      function requestRender() {
+        if (simLoopActive) return;
+        if (renderBusy) {
+          renderDirty = true;
+          return;
+        }
+        renderBusy = true;
+        frameId = requestAnimationFrame(() => {
+          renderDirty = false;
+          controls.update();
+          renderer.render(scene, camera);
+          const done = () => {
+            renderBusy = false;
+            if (renderDirty) requestRender();
+          };
+          if (isSoftwareGl) afterDraw(done);
+          else done();
+        });
+      }
+
+      controls.addEventListener('change', () => {
+        if (!simLoopActive) requestRender();
+      });
+
+      function stepSimulation(dt) {
+        if (state.phase === 'strain') {
+          state.elapsed += dt;
+          const p = Math.min(1, state.elapsed / STRAIN_DURATION);
+          // Smooth cubic ease-in buildup for dramatic tension
+          const strainFrac = p * p * (3 - 2 * p);
+          applyFaultDeformation(strainFrac, 0);
+
+          // Hypocenter pulses softly brighter as stress accumulates
+          hypoCore.scale.setScalar(1 + strainFrac * 0.48);
+          hypoCoreMat.emissiveIntensity = 0.75 + strainFrac * 1.4;
+
+          elPhaseTime.textContent = `${state.elapsed.toFixed(1)} s`;
+          elPhaseFill.style.width = `${(p * 100).toFixed(1)}%`;
+          elPhaseFill.style.background = '#d97706';
+
+          if (p >= 1) {
+            state.phase = 'propagating';
+            state.waveTime = 0;
+            elPhaseLabel.textContent = '斷層破裂彈性回彈 · P 波往各方位傳遞中';
+            elPhaseFill.style.background = '#d93829';
+            flashSphere.visible = true;
+            pWaveShell.visible = true;
+            pSurfRing.visible = true;
+          }
+          return true;
+        }
+
+        if (state.phase === 'propagating') {
+          state.waveTime += dt;
+          state.elapsed += dt;
+          const wt = state.waveTime;
+
+          // Rapid elastic snap back to straight lines (with subtle overshoot!)
+          const snapRaw = Math.min(1, wt / SNAP_DURATION);
+          const snapEase =
+            snapRaw < 1
+              ? 1 - Math.pow(1 - snapRaw, 3) + Math.sin(snapRaw * Math.PI) * 0.08 * (1 - snapRaw)
+              : 1;
+          applyFaultDeformation(1.0, snapEase);
+
+          // Hypocenter cools down & flash dissipates
+          hypoCore.scale.setScalar(1 + Math.max(0, 0.5 - wt * 0.7));
+          hypoCoreMat.emissiveIntensity = 0.75 + Math.max(0, 1.5 - wt * 1.8);
+          if (wt < 0.75) {
+            flashSphere.visible = true;
+            flashSphere.scale.setScalar(0.5 + wt * 6.5);
+            flashMat.opacity = Math.max(0, (1 - wt / 0.75) * 0.55);
+          } else {
+            flashSphere.visible = false;
+          }
+
+          // P-wave expanding sphere
+          const rP = wt * V_P;
+          pWaveShell.scale.setScalar(Math.max(0.05, rP));
+          pWaveUniforms.uRadius.value = rP;
+          const pFade = THREE.MathUtils.clamp(1.0 - (rP - 7.5) / 8.5, 0, 1);
+          pWaveUniforms.uOpacity.value = Math.min(1, wt * 3.5) * pFade * 0.78;
+          pWaveShell.visible = rP < 18.0;
+
+          // Surface intersection P-wave ring
+          pSurfUniforms.uRadius.value = rP;
+          pSurfUniforms.uOpacity.value = THREE.MathUtils.clamp(1.0 - (rP - 9.0) / 5.5, 0, 1) * 0.96;
+          pSurfRing.visible = rP >= HYPO_DEPTH * 0.92 && rP < 15.0;
+
+          // Dynamic surface push/pull arrows riding the expanding P-wave front
+          if (rP > HYPO_DEPTH + 0.08 && rP < 12.2) {
+            const rh = Math.sqrt(rP * rP - HYPO_DEPTH * HYPO_DEPTH);
+            if (rh <= BLOCK_RADIUS - 0.1) {
+              for (let i = 0; i < waveArrows.length; i++) {
+                const a = waveArrows[i];
+                const wx = Math.sin(a.az) * rh;
+                const wz = -Math.cos(a.az) * rh;
+                _v1.set(wx, HYPO_DEPTH, wz).normalize();
+                const ap = 2 * _v1.dot(faultBasis.n) * _v1.dot(faultBasis.u);
+                if (Math.abs(ap) < 0.09) {
+                  a.group.visible = false;
+                  continue;
+                }
+                a.group.visible = true;
+                a.group.position.set(wx, 0.16, wz);
+                const pushOut = ap > 0;
+                const dirX = pushOut ? Math.sin(a.az) : -Math.sin(a.az);
+                const dirZ = pushOut ? -Math.cos(a.az) : Math.cos(a.az);
+                a.group.quaternion.setFromUnitVectors(_v2.set(1, 0, 0), _v3.set(dirX, 0, dirZ));
+                a.mat.color.copy(pushOut ? COL_COMP : COL_DILA);
+                a.mat.opacity = THREE.MathUtils.clamp(Math.abs(ap) * 1.4, 0.35, 0.95) * pFade;
+                a.group.scale.setScalar(0.65 + Math.abs(ap) * 0.55);
+              }
+            } else {
+              waveArrows.forEach((a) => (a.group.visible = false));
+            }
+          } else {
+            waveArrows.forEach((a) => (a.group.visible = false));
+          }
+
+          // Optional S-wave visual ring
+          if (state.showSWave) {
+            const rS = wt * V_S;
+            const sFade = THREE.MathUtils.clamp(1.0 - (rS - 8.0) / 6.5, 0, 1);
+            sWaveShell.visible = rS < 15.0;
+            sWaveShell.scale.setScalar(Math.max(0.05, rS));
+            sWaveMat.opacity = Math.min(1, wt * 2.5) * sFade * 0.22;
+
+            if (rS > HYPO_DEPTH + 0.05) {
+              const rhS = Math.sqrt(rS * rS - HYPO_DEPTH * HYPO_DEPTH);
+              sSurfRing.visible = rhS <= BLOCK_RADIUS;
+              sSurfRing.scale.setScalar(rhS);
+              sSurfMat.opacity = sFade * 0.68;
+            } else {
+              sSurfRing.visible = false;
+            }
+          } else {
+            sWaveShell.visible = false;
+            sSurfRing.visible = false;
+          }
+
+          // Update seismic stations (first motion lock-in + physical 3D ground shaking)
+          let newlyArrived = false;
+          for (const st of stations) {
+            if (wt >= st.tp) {
+              if (!st.arrived) {
+                st.arrived = true;
+                st.popScale = 1.0;
+                newlyArrived = true;
+                const cls = getPolarityClass(st.ap);
+                const targetCol = cls === 'comp' ? COL_COMP : cls === 'dila' ? COL_DILA : COL_NODAL;
+                st.domeMat.color.copy(targetCol);
+                st.domeMat.emissive.copy(targetCol);
+                st.domeMat.emissiveIntensity = 0.28;
+                st.haloMat.color.copy(targetCol);
+                st.haloMat.opacity = 0.85;
+                updateStationLabel(st, true);
+              }
+
+              // Smooth pop bounce on arrival
+              if (st.popScale > 0) {
+                st.popScale = Math.max(0, st.popScale - dt * 3.0);
+                const s = 1 + Math.sin(st.popScale * Math.PI) * 0.34;
+                st.rig.scale.setScalar(s);
+              }
+
+              // Physical ground displacement matching real seismogram vector
+              const samp = evalSeismogramSample(st, wt);
+              const gain = 0.2;
+              st.rig.position.set(samp.e * gain, samp.u * gain, -samp.n * gain);
+            }
+          }
+
+          if (newlyArrived) {
+            drawBeachball();
+            updateSeismoHeader();
+          } else if (state.seismoOpen) {
+            const selSt = stations[state.selectedStationIdx];
+            if (selSt && wt >= selSt.ts && elStatTs.textContent === '-- s') {
+              updateSeismoHeader();
+            }
+          }
+          if (state.seismoOpen) {
+            drawSeismogram();
+          }
+
+          if (!state.mechanismRevealed && wt >= MECHANISM_REVEAL_TIME) {
+            state.mechanismRevealed = true;
+            updateMechanismRevealUI();
+            drawBeachball();
+            elPhaseLabel.textContent = '已顯示輔助面與震源機制解 · 波形持續記錄中';
+          }
+
+          elPhaseTime.textContent = `${wt.toFixed(1)} s`;
+          elPhaseFill.style.width = `${Math.min(100, (wt / SIM_TOTAL_WAVE_TIME) * 100).toFixed(1)}%`;
+
+          if (wt >= SIM_TOTAL_WAVE_TIME) {
+            state.phase = 'done';
+            state.mechanismRevealed = true;
+            pWaveShell.visible = false;
+            pSurfRing.visible = false;
+            sWaveShell.visible = false;
+            sSurfRing.visible = false;
+            waveArrows.forEach((a) => (a.group.visible = false));
+            for (const st of stations) {
+              st.rig.position.set(0, 0, 0);
+              st.rig.scale.setScalar(1);
+            }
+            updateMechanismRevealUI();
+            drawBeachball();
+            elPhaseLabel.textContent = '模擬完成 · 已顯示輔助面與震源機制解';
+            if (state.seismoOpen) drawSeismogram();
+            return false;
+          }
+          return true;
+        }
+
+        return false;
+      }
+
+      function tickLoop(nowMs) {
+        const dt = lastTickMs ? Math.min(0.08, (nowMs - lastTickMs) / 1000) : 0.016;
+        lastTickMs = nowMs;
+
+        const keepRunning = stepSimulation(dt);
+        controls.update();
+        renderer.render(scene, camera);
+
+        if (keepRunning) {
+          if (isSoftwareGl) {
+            afterDraw(() => tickLoop(performance.now()));
+          } else {
+            frameId = requestAnimationFrame(tickLoop);
+          }
+        } else {
+          simLoopActive = false;
+          renderBusy = false;
+          renderDirty = false;
+          requestRender();
+        }
+      }
+
+      function startSimLoop() {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        renderBusy = false;
+        renderDirty = false;
+        simLoopActive = true;
+        lastTickMs = performance.now();
+        if (isSoftwareGl) {
+          afterDraw(() => tickLoop(performance.now()));
+        } else {
+          frameId = requestAnimationFrame(tickLoop);
+        }
+      }
+
+      // Responsive resize handler
+      window.addEventListener('resize', () => {
+        applyCameraViewOffset();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+        if (state.seismoOpen) drawSeismogram();
+        requestRender();
+      });
+
+      // ============================================================
+      // 16. Boot & Initial Render
+      // ============================================================
+      syncSlidersUI();
+      rebuildFaultBlocks();
+      recomputeStationRadiation();
+      resetStationsVisual();
+      updateSelectionRings();
+      updateSeismoHeader();
+      updateMechanismRevealUI();
+      drawBeachball();
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+      requestRender();
+    </script>
+  </body>
+</html>
