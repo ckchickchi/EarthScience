@@ -1,0 +1,1672 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>下半球投影</title>
+  <meta name="description" content="互動式下半球赤平投影網頁，支援等角度（Wulff）與等面積（Schmidt）投影切換、3D 立體拖曳調整與 2D 投影結果紀錄。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', '"Noto Sans TC"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: "Plus Jakarta Sans", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      background-color: #f4f6f9;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    input[type="number"] { font-variant-numeric: tabular-nums; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="min-h-screen lg:h-screen flex flex-col bg-[#f4f6f9] text-slate-900">
+  <!-- Top Bar -->
+  <header class="h-14 shrink-0 bg-white border-b border-slate-200 px-5 flex items-center justify-between gap-6">
+    <h1 class="text-[17px] font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+      下半球投影
+    </h1>
+
+    <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0" role="group" aria-label="投影方式選擇">
+      <button id="btn-proj-angle" type="button" class="px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-white text-slate-900 shadow-sm">
+        等角度投影（Wulff）
+      </button>
+      <button id="btn-proj-area" type="button" class="px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer text-slate-600 hover:text-slate-900">
+        等面積投影（Schmidt）
+      </button>
+    </div>
+
+    <div class="hidden md:flex items-center gap-4 text-xs text-slate-600 shrink-0 whitespace-nowrap">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="inline-block w-3.5 h-0.5 bg-teal-700" aria-hidden="true"></span>
+        立體構造
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="inline-block w-3.5 h-0.5 bg-red-600" aria-hidden="true"></span>
+        投影預覽
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="inline-block w-3.5 h-0.5 bg-blue-700" aria-hidden="true"></span>
+        已投影
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="inline-block w-3.5 h-0.5 border-t-2 border-dashed border-amber-600" aria-hidden="true"></span>
+        <span id="legend-ray-label">投影射線</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Workbench -->
+  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_316px]">
+    <!-- Left 3D Panel -->
+    <section class="relative border-b lg:border-b-0 lg:border-r border-slate-200 min-h-[380px] lg:min-h-0 select-none bg-[#f4f6f9]" aria-label="3D 立體投影圖">
+      <div id="mount-3d" class="w-full h-full touch-none cursor-default"></div>
+
+      <div class="pointer-events-none absolute top-3.5 left-4 flex flex-col gap-0.5">
+        <span class="text-sm font-semibold tracking-tight text-slate-900">3D 立體下半球投影示意</span>
+        <span id="subtitle-3d" class="text-xs text-slate-500">自天頂 Z 發出直線射線 → 交於赤道面紅線</span>
+      </div>
+
+      <div class="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-2 pointer-events-none">
+        <span id="hint-3d" class="text-[11px] text-slate-500 bg-white/90 px-2.5 py-1 rounded border border-slate-200/80">
+          拖曳青綠點或平面調整位態 · 拖曳空白處水平旋轉視角
+        </span>
+        <button id="btn-reset-cam" type="button" class="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer" title="重設 3D 水平視角">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          重設視角
+        </button>
+      </div>
+    </section>
+
+    <!-- Center 2D Stereonet Panel -->
+    <section class="relative border-b lg:border-b-0 lg:border-r border-slate-200 min-h-[380px] lg:min-h-0 flex flex-col items-center justify-center bg-white p-4" aria-label="2D 赤平投影結果">
+      <div class="pointer-events-none absolute top-3.5 left-4 flex flex-col gap-0.5">
+        <span class="text-sm font-semibold tracking-tight text-slate-900">2D 赤平投影結果</span>
+        <span id="subtitle-2d" class="text-xs text-slate-500">等角度投影（Wulff 網） · 已記錄 0 筆</span>
+      </div>
+
+      <div class="pointer-events-none absolute top-3.5 right-4 flex items-center gap-2 text-xs font-mono tabular-nums text-red-700 bg-red-50/80 border border-red-200/80 rounded px-2.5 py-1">
+        <span id="badge-kind" class="font-sans text-[11px] font-medium text-red-600">面</span>
+        <span id="badge-value">N35°E / 50°SE</span>
+      </div>
+
+      <svg id="stereonet-svg" viewBox="0 0 500 500" class="w-full h-full max-w-[490px] max-h-[490px] overflow-visible" role="img" aria-label="下半球赤平投影網"></svg>
+    </section>
+
+    <!-- Right Controls & Records Sidebar -->
+    <aside class="bg-white flex flex-col min-h-0 lg:overflow-hidden" aria-label="投影控制與紀錄">
+      <div class="p-5 flex flex-col gap-4 shrink-0">
+        <h2 class="text-sm font-semibold tracking-tight text-slate-900">投影控制</h2>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500">構造類型</span>
+          <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+            <button id="btn-struct-plane" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer bg-white text-slate-900 shadow-sm">
+              面構造
+            </button>
+            <button id="btn-struct-line" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer text-slate-600 hover:text-slate-900">
+              線構造
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500">角度輸入方式</span>
+          <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+            <button id="btn-fmt-quad" type="button" class="px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer bg-white text-slate-900 shadow-sm">
+              方位角 (N/S)
+            </button>
+            <button id="btn-fmt-az" type="button" class="px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer text-slate-600 hover:text-slate-900">
+              方向角 (360°)
+            </button>
+          </div>
+        </div>
+
+        <!-- Dynamic Attitude Inputs -->
+        <div id="inputs-container" class="pt-1 flex flex-col gap-3.5 border-t border-slate-100"></div>
+
+        <!-- Primary Actions -->
+        <div class="pt-1 flex items-center gap-2">
+          <button id="btn-commit" type="button" class="flex-1 h-9 inline-flex items-center justify-center gap-1.5 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 active:bg-blue-900 rounded-md transition-colors whitespace-nowrap cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" /><path d="M12 5v14" />
+            </svg>
+            投影
+          </button>
+          <button id="btn-clear" type="button" disabled class="h-9 inline-flex items-center justify-center gap-1.5 px-3 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap cursor-pointer">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+            </svg>
+            清除資料
+          </button>
+        </div>
+      </div>
+
+      <!-- Committed Records Section -->
+      <div id="records-bar" class="flex-1 min-h-[160px] border-t border-slate-200 bg-slate-50/60 flex flex-col overflow-hidden">
+        <div class="px-5 py-3 flex items-center justify-between border-b border-slate-200/70 shrink-0">
+          <span class="text-xs font-semibold text-slate-700">已投影紀錄</span>
+          <span id="records-count-label" class="text-[11px] font-mono tabular-nums text-slate-500">0 筆</span>
+        </div>
+        <div id="records-empty" class="flex-1 px-5 py-6 flex items-center justify-center text-center text-xs text-slate-400">
+          調整位態後點擊「投影」即可在 2D 投影網上以藍色記錄數值
+        </div>
+        <div id="records-list" class="hidden flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // ==================== Geology Math & Helpers ====================
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const SQRT2 = Math.SQRT2;
+    const RADIUS = 2.0;
+
+    const DIP_DIR_LABELS = {
+      N: '北 (N)', S: '南 (S)', E: '東 (E)', W: '西 (W)',
+      NE: '東北 (NE)', NW: '西北 (NW)', SE: '東南 (SE)', SW: '西南 (SW)',
+    };
+
+    const DIR_VECTORS = {
+      N: { e: 0, n: 1 }, NE: { e: Math.SQRT1_2, n: Math.SQRT1_2 },
+      E: { e: 1, n: 0 }, SE: { e: Math.SQRT1_2, n: -Math.SQRT1_2 },
+      S: { e: 0, n: -1 }, SW: { e: -Math.SQRT1_2, n: -Math.SQRT1_2 },
+      W: { e: -1, n: 0 }, NW: { e: -Math.SQRT1_2, n: Math.SQRT1_2 },
+    };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const normalize360 = (deg) => { const m = deg % 360; return m < 0 ? m + 360 : m; };
+    const normalize180 = (deg) => { const m = deg % 180; return m < 0 ? m + 180 : m; };
+    const round1 = (n) => Math.round(n * 10) / 10;
+
+    function quadrantToAzimuth(q) {
+      const d = clamp(Number.isFinite(q.deg) ? q.deg : 0, 0, 90);
+      if (q.ns === 'N' && q.ew === 'E') return normalize360(d);
+      if (q.ns === 'S' && q.ew === 'E') return normalize360(180 - d);
+      if (q.ns === 'S' && q.ew === 'W') return normalize360(180 + d);
+      return normalize360(360 - d);
+    }
+
+    function azimuthToQuadrant(az) {
+      const a = normalize360(az);
+      if (a <= 90) return { ns: 'N', deg: round1(a), ew: 'E' };
+      if (a <= 180) return { ns: 'S', deg: round1(180 - a), ew: 'E' };
+      if (a <= 270) return { ns: 'S', deg: round1(a - 180), ew: 'W' };
+      return { ns: 'N', deg: round1(360 - a), ew: 'W' };
+    }
+
+    function getAllowedDipDirs(strikeAz) {
+      const s = normalize180(strikeAz);
+      const eps = 0.05;
+      if (s < eps || Math.abs(s - 180) < eps) return ['E', 'W'];
+      if (Math.abs(s - 90) < eps) return ['N', 'S'];
+      if (s < 90) return ['NW', 'SE'];
+      return ['NE', 'SW'];
+    }
+
+    function nearestDipDirOption(strikeAz, targetAz) {
+      const allowed = getAllowedDipDirs(strikeAz);
+      const rad = normalize360(targetAz) * DEG2RAD;
+      const te = Math.sin(rad);
+      const tn = Math.cos(rad);
+      let best = allowed[0];
+      let bestDot = -Infinity;
+      for (const opt of allowed) {
+        const v = DIR_VECTORS[opt];
+        const dot = te * v.e + tn * v.n;
+        if (dot > bestDot) { bestDot = dot; best = opt; }
+      }
+      return best;
+    }
+
+    function resolveDipDirAz(strikeAz, option) {
+      const c1 = normalize360(strikeAz + 90);
+      const c2 = normalize360(strikeAz + 270);
+      const v = DIR_VECTORS[option];
+      const dot1 = Math.sin(c1 * DEG2RAD) * v.e + Math.cos(c1 * DEG2RAD) * v.n;
+      const dot2 = Math.sin(c2 * DEG2RAD) * v.e + Math.cos(c2 * DEG2RAD) * v.n;
+      return dot1 >= dot2 ? c1 : c2;
+    }
+
+    function makePlaneAttitude(strikeAz, dipDeg, preferredOption) {
+      const s = normalize360(strikeAz);
+      const d = clamp(dipDeg, 0, 90);
+      const allowed = getAllowedDipDirs(s);
+      let opt;
+      if (preferredOption && allowed.includes(preferredOption)) {
+        opt = preferredOption;
+      } else if (preferredOption) {
+        const v = DIR_VECTORS[preferredOption];
+        const prevAz = normalize360(Math.atan2(v.e, v.n) * RAD2DEG);
+        opt = nearestDipDirOption(s, prevAz);
+      } else {
+        opt = allowed[allowed.length - 1];
+      }
+      return {
+        kind: 'plane',
+        strikeAz: s,
+        dipDeg: d,
+        dipDirOption: opt,
+        dipDirAz: resolveDipDirAz(s, opt),
+      };
+    }
+
+    function geoToWorld(azimuthDeg, plungeDeg) {
+      const az = normalize360(azimuthDeg) * DEG2RAD;
+      const pl = clamp(plungeDeg, 0, 90) * DEG2RAD;
+      const horiz = Math.cos(pl);
+      return { x: horiz * Math.sin(az), y: -Math.sin(pl), z: -horiz * Math.cos(az) };
+    }
+
+    function worldToGeo(v) {
+      const len = Math.hypot(v.x, v.y, v.z) || 1;
+      const nx = v.x / len;
+      const ny = clamp(v.y / len, -1, 0);
+      const nz = v.z / len;
+      const plungeDeg = Math.asin(clamp(-ny, 0, 1)) * RAD2DEG;
+      const horiz = Math.hypot(nx, nz);
+      const trendAz = horiz < 1e-4 ? 0 : normalize360(Math.atan2(nx, -nz) * RAD2DEG);
+      return { trendAz, plungeDeg };
+    }
+
+    function planeBasisWorld(plane) {
+      const u = geoToWorld(plane.strikeAz, 0);
+      const d = geoToWorld(plane.dipDirAz, plane.dipDeg);
+      let nx = u.y * d.z - u.z * d.y;
+      let ny = u.z * d.x - u.x * d.z;
+      let nz = u.x * d.y - u.y * d.x;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen; ny /= nLen; nz /= nLen;
+      if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      return { u, d, normalUp: { x: nx, y: ny, z: nz } };
+    }
+
+    function samplePlaneArcWorld(plane, segments = 96) {
+      const { u, d } = planeBasisWorld(plane);
+      const pts = [];
+      for (let i = 0; i <= segments; i++) {
+        const t = (i / segments) * Math.PI;
+        const ct = Math.cos(t);
+        const st = Math.sin(t);
+        pts.push({
+          x: u.x * ct + d.x * st,
+          y: Math.min(0, u.y * ct + d.y * st),
+          z: u.z * ct + d.z * st,
+        });
+      }
+      return pts;
+    }
+
+    function projectPoint2D(v, mode) {
+      const len = Math.hypot(v.x, v.y, v.z) || 1;
+      const nx = v.x / len;
+      const ny = clamp(v.y / len, -1, 0);
+      const nz = v.z / len;
+      const sinPlunge = -ny;
+      const east = nx;
+      const north = -nz;
+
+      if (mode === 'equal-angle') {
+        const denom = 1 + sinPlunge;
+        if (denom < 1e-6) return { x: 0, y: 0 };
+        return { x: east / denom, y: north / denom };
+      }
+      const horiz = Math.hypot(east, north);
+      if (horiz < 1e-6) return { x: 0, y: 0 };
+      const r = Math.sqrt(Math.max(0, 1 - sinPlunge));
+      return { x: (east / horiz) * r, y: (north / horiz) * r };
+    }
+
+    function projectPoint3D(unitPt, radius, mode) {
+      const spherePt = { x: unitPt.x * radius, y: unitPt.y * radius, z: unitPt.z * radius };
+      const p2d = projectPoint2D(unitPt, mode);
+      const projectedOnEquator = { x: p2d.x * radius, y: 0, z: -p2d.y * radius };
+      if (mode === 'equal-angle') return { spherePt, projectedOnEquator };
+      return {
+        spherePt,
+        projectedOnEquator,
+        tangentPt: { x: p2d.x * radius * SQRT2, y: -radius, z: -p2d.y * radius * SQRT2 },
+      };
+    }
+
+    function projectPlane2D(plane, mode, segments = 96) {
+      return samplePlaneArcWorld(plane, segments).map((pt) => projectPoint2D(pt, mode));
+    }
+
+    function generateNetGrid(mode, stepDeg = 10) {
+      const greatCircles = [];
+      const smallCircles = [];
+      for (let dip = stepDeg; dip < 90; dip += stepDeg) {
+        const dipRad = dip * DEG2RAD;
+        const major = dip % 30 === 0;
+        for (const side of [1, -1]) {
+          const points = [];
+          for (let i = 0; i <= 72; i++) {
+            const t = (i / 72) * Math.PI;
+            points.push(projectPoint2D({
+              x: side * Math.cos(dipRad) * Math.sin(t),
+              y: -Math.sin(dipRad) * Math.sin(t),
+              z: -Math.cos(t),
+            }, mode));
+          }
+          greatCircles.push({ major, points });
+        }
+      }
+      for (let lat = stepDeg; lat < 90; lat += stepDeg) {
+        const latRad = lat * DEG2RAD;
+        const major = lat % 30 === 0;
+        const yPolar = Math.sin(latRad);
+        const ringR = Math.cos(latRad);
+        for (const sign of [1, -1]) {
+          const points = [];
+          for (let i = 0; i <= 72; i++) {
+            const t = (i / 72) * Math.PI;
+            points.push(projectPoint2D({
+              x: ringR * Math.cos(t),
+              y: -ringR * Math.sin(t),
+              z: -sign * yPolar,
+            }, mode));
+          }
+          smallCircles.push({ major, points });
+        }
+      }
+      return { greatCircles, smallCircles };
+    }
+
+    function formatBearing(az, format) {
+      const rounded = normalize360(Math.round(az));
+      if (format === 'azimuth') return `${String(rounded).padStart(3, '0')}°`;
+      const q = azimuthToQuadrant(rounded);
+      const d = Math.round(q.deg);
+      if (d === 0) return q.ns;
+      if (d === 90) return q.ew;
+      return `${q.ns}${d}°${q.ew}`;
+    }
+
+    function formatStrikeQuadrant(strikeAz) {
+      const s = normalize180(Math.round(strikeAz));
+      if (s === 0) return 'N-S';
+      if (s === 90) return 'E-W';
+      if (s < 90) return `N${s}°E`;
+      return `N${180 - s}°W`;
+    }
+
+    function formatAttitude(att, format) {
+      if (att.kind === 'plane') {
+        const dip = Math.round(att.dipDeg);
+        const strikeStr = format === 'azimuth'
+          ? `${String(Math.round(normalize360(att.strikeAz))).padStart(3, '0')}°`
+          : formatStrikeQuadrant(att.strikeAz);
+        return `${strikeStr} / ${dip}°${att.dipDirOption}`;
+      }
+      return `${formatBearing(att.trendAz, format)} / ${Math.round(att.plungeDeg)}°`;
+    }
+
+    // ==================== Application State ====================
+    const state = {
+      projection: 'equal-angle',
+      angleFormat: 'quadrant',
+      structureType: 'plane',
+      strikeAz: 35,
+      strikeQuad: { ns: 'N', deg: 35, ew: 'E' },
+      dipDeg: 50,
+      dipDirOption: 'SE',
+      trendAz: 120,
+      trendQuad: { ns: 'S', deg: 60, ew: 'E' },
+      plungeDeg: 35,
+      records: [],
+      nextIndex: 1,
+    };
+
+    const gridCache = {
+      'equal-angle': generateNetGrid('equal-angle', 10),
+      'equal-area': generateNetGrid('equal-area', 10),
+    };
+
+    function getCurrentAttitude() {
+      if (state.structureType === 'plane') {
+        return makePlaneAttitude(state.strikeAz, state.dipDeg, state.dipDirOption);
+      }
+      return {
+        kind: 'line',
+        trendAz: normalize360(state.trendAz),
+        plungeDeg: clamp(state.plungeDeg, 0, 90),
+      };
+    }
+
+    function safeParseNumber(raw) {
+      if (raw.trim() === '') return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    // ==================== 2D SVG Stereonet Renderer ====================
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const CX = 250, CY = 250, R = 196;
+
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+      return el;
+    }
+
+    function toPolylinePath(pts) {
+      return pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${(CX + p.x * R).toFixed(2)},${(CY - p.y * R).toFixed(2)}`).join(' ');
+    }
+
+    function getPlaneLabelAnchor(pts, idx) {
+      const mid = pts[Math.floor(pts.length / 2)] || { x: 0, y: 0 };
+      const dist = Math.hypot(mid.x, mid.y);
+      const dirX = dist > 0.05 ? mid.x / dist : 0;
+      const dirY = dist > 0.05 ? mid.y / dist : -1;
+      const push = dist > 0.78 ? -20 : 18;
+      const stagger = ((idx % 3) - 1) * 4;
+      let textAnchor = 'middle';
+      if (Math.abs(dirX) > 0.45) textAnchor = dirX * push >= 0 ? 'start' : 'end';
+      return {
+        x: CX + mid.x * R + dirX * (push + stagger),
+        y: CY - mid.y * R - dirY * (push + stagger),
+        textAnchor,
+      };
+    }
+
+    function getLineLabelAnchor(pt, idx) {
+      const rightSide = pt.x >= 0.45;
+      return {
+        x: CX + pt.x * R + (rightSide ? -10 : 10),
+        y: CY - pt.y * R + (idx % 2 === 0 ? -1 : 1) * 4 - 4,
+        textAnchor: rightSide ? 'end' : 'start',
+      };
+    }
+
+    const svgElRoot = document.getElementById('stereonet-svg');
+
+    function render2D() {
+      const att = getCurrentAttitude();
+      const mode = state.projection;
+      const grid = gridCache[mode];
+      svgElRoot.innerHTML = '';
+
+      const defs = svgEl('defs');
+      const clip = svgEl('clipPath', { id: 'stereonet-clip' });
+      clip.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R }));
+      defs.appendChild(clip);
+      svgElRoot.appendChild(defs);
+
+      svgElRoot.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R, fill: '#fafbfd' }));
+
+      const inner = svgEl('g', { 'clip-path': 'url(#stereonet-clip)' });
+
+      for (const sc of grid.smallCircles) {
+        inner.appendChild(svgEl('path', {
+          d: toPolylinePath(sc.points),
+          fill: 'none',
+          stroke: sc.major ? '#94a3b8' : '#cbd5e1',
+          'stroke-width': sc.major ? 0.85 : 0.55,
+          opacity: sc.major ? 0.72 : 0.52,
+        }));
+      }
+      for (const gc of grid.greatCircles) {
+        inner.appendChild(svgEl('path', {
+          d: toPolylinePath(gc.points),
+          fill: 'none',
+          stroke: gc.major ? '#94a3b8' : '#cbd5e1',
+          'stroke-width': gc.major ? 0.85 : 0.55,
+          opacity: gc.major ? 0.78 : 0.58,
+        }));
+      }
+
+      inner.appendChild(svgEl('line', { x1: CX, y1: CY - R, x2: CX, y2: CY + R, stroke: '#64748b', 'stroke-width': 0.95, opacity: 0.85 }));
+      inner.appendChild(svgEl('line', { x1: CX - R, y1: CY, x2: CX + R, y2: CY, stroke: '#64748b', 'stroke-width': 0.95, opacity: 0.85 }));
+      inner.appendChild(svgEl('circle', { cx: CX, cy: CY, r: 2, fill: '#475569' }));
+
+      const labelGroup = svgEl('g');
+
+      // Committed records (Blue)
+      state.records.forEach((rec, idx) => {
+        const label = formatAttitude(rec.attitude, state.angleFormat);
+        let anchor;
+        if (rec.attitude.kind === 'plane') {
+          const pts = projectPlane2D(rec.attitude, mode, 84);
+          const { u } = planeBasisWorld(rec.attitude);
+          const sA = projectPoint2D(u, mode);
+          const sB = projectPoint2D({ x: -u.x, y: 0, z: -u.z }, mode);
+          inner.appendChild(svgEl('path', {
+            d: toPolylinePath(pts),
+            fill: 'none',
+            stroke: '#1d4ed8',
+            'stroke-width': 2.2,
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+            opacity: 0.92,
+          }));
+          inner.appendChild(svgEl('circle', { cx: CX + sA.x * R, cy: CY - sA.y * R, r: 2.8, fill: '#1d4ed8' }));
+          inner.appendChild(svgEl('circle', { cx: CX + sB.x * R, cy: CY - sB.y * R, r: 2.8, fill: '#1d4ed8' }));
+          anchor = getPlaneLabelAnchor(pts, idx);
+        } else {
+          const pt = projectPoint2D(geoToWorld(rec.attitude.trendAz, rec.attitude.plungeDeg), mode);
+          inner.appendChild(svgEl('circle', {
+            cx: CX + pt.x * R, cy: CY - pt.y * R, r: 4.8,
+            fill: '#1d4ed8', stroke: '#ffffff', 'stroke-width': 1.4,
+          }));
+          anchor = getLineLabelAnchor(pt, idx);
+        }
+
+        const txt = svgEl('text', {
+          x: anchor.x, y: anchor.y,
+          'text-anchor': anchor.textAnchor,
+          'dominant-baseline': 'middle',
+          fill: '#1e40af',
+          'font-size': '10.5',
+          'font-weight': '600',
+          'font-family': '"IBM Plex Mono", "Noto Sans TC", monospace',
+          stroke: '#ffffff',
+          'stroke-width': '3.5',
+          'stroke-linejoin': 'round',
+          'paint-order': 'stroke',
+        });
+        txt.textContent = label;
+        labelGroup.appendChild(txt);
+      });
+
+      // Active preview (Red)
+      if (att.kind === 'plane') {
+        const pts = projectPlane2D(att, mode, 96);
+        const { u, d } = planeBasisWorld(att);
+        const sA = projectPoint2D(u, mode);
+        const sB = projectPoint2D({ x: -u.x, y: 0, z: -u.z }, mode);
+        const dipMid = projectPoint2D(d, mode);
+        inner.appendChild(svgEl('path', {
+          d: toPolylinePath(pts),
+          fill: 'none',
+          stroke: '#dc2626',
+          'stroke-width': 2.8,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }));
+        inner.appendChild(svgEl('circle', { cx: CX + sA.x * R, cy: CY - sA.y * R, r: 3.8, fill: '#dc2626', stroke: '#fff', 'stroke-width': 1.2 }));
+        inner.appendChild(svgEl('circle', { cx: CX + sB.x * R, cy: CY - sB.y * R, r: 3.8, fill: '#dc2626', stroke: '#fff', 'stroke-width': 1.2 }));
+        inner.appendChild(svgEl('circle', { cx: CX + dipMid.x * R, cy: CY - dipMid.y * R, r: 4.2, fill: '#ef4444', stroke: '#fff', 'stroke-width': 1.5 }));
+      } else {
+        const pt = projectPoint2D(geoToWorld(att.trendAz, att.plungeDeg), mode);
+        inner.appendChild(svgEl('line', {
+          x1: CX, y1: CY, x2: CX + pt.x * R, y2: CY - pt.y * R,
+          stroke: '#dc2626', 'stroke-width': 1.2, 'stroke-dasharray': '4 4', opacity: 0.7,
+        }));
+        inner.appendChild(svgEl('circle', {
+          cx: CX + pt.x * R, cy: CY - pt.y * R, r: 6.2,
+          fill: '#dc2626', stroke: '#fff', 'stroke-width': 1.8,
+        }));
+      }
+
+      svgElRoot.appendChild(inner);
+      svgElRoot.appendChild(svgEl('circle', { cx: CX, cy: CY, r: R, fill: 'none', stroke: '#1e293b', 'stroke-width': 1.7 }));
+
+      // Outer degree ticks
+      for (let deg = 0; deg < 360; deg += 5) {
+        const rad = deg * DEG2RAD;
+        const major = deg % 30 === 0;
+        const mid = deg % 10 === 0;
+        const len = major ? 9 : mid ? 5.5 : 3;
+        const sin = Math.sin(rad), cos = Math.cos(rad);
+        svgElRoot.appendChild(svgEl('line', {
+          x1: CX + sin * R, y1: CY - cos * R,
+          x2: CX + sin * (R + len), y2: CY - cos * (R + len),
+          stroke: major ? '#0f172a' : '#64748b',
+          'stroke-width': major ? 1.3 : 0.75,
+        }));
+      }
+
+      svgElRoot.appendChild(labelGroup);
+
+      // Cardinal labels
+      const addLabel = (text, x, y, anchor, size, weight, color, family) => {
+        const t = svgEl('text', { x, y, 'text-anchor': anchor, fill: color, 'font-size': size, 'font-weight': weight, 'font-family': family });
+        t.textContent = text;
+        svgElRoot.appendChild(t);
+      };
+      addLabel('N', CX, CY - R - 20, 'middle', '15', '700', '#0f172a', '"Plus Jakarta Sans", sans-serif');
+      addLabel('0°', CX, CY - R - 34, 'middle', '10', '400', '#64748b', '"IBM Plex Mono", monospace');
+      addLabel('E', CX + R + 22, CY + 5, 'start', '14', '600', '#334155', '"Plus Jakarta Sans", sans-serif');
+      addLabel('S', CX, CY + R + 28, 'middle', '14', '600', '#334155', '"Plus Jakarta Sans", sans-serif');
+      addLabel('W', CX - R - 22, CY + 5, 'end', '14', '600', '#334155', '"Plus Jakarta Sans", sans-serif');
+    }
+
+    // ==================== 3D Three.js Scene ====================
+    const mount3D = document.getElementById('mount-3d');
+    const FIXED_POLAR_ANGLE = THREE.MathUtils.degToRad(71);
+    const DEFAULT_AZIMUTH = THREE.MathUtils.degToRad(38);
+    const TARGET_Y_ANGLE = 0.04;
+    const TARGET_Y_AREA = -0.72;
+    const BASE_CAM_DIST = 8.85;
+    const getTargetY = (mode) => (mode === 'equal-area' ? TARGET_Y_AREA : TARGET_Y_ANGLE);
+
+    function getIdealCamDistance(aspect) {
+      if (aspect >= 1.18) return BASE_CAM_DIST;
+      return BASE_CAM_DIST * Math.min(1.55, 1.18 / Math.max(aspect, 0.65));
+    }
+
+    function positionFromSpherical(target, dist, polar, azimuth, out) {
+      const sinP = Math.sin(polar);
+      out.set(
+        target.x + dist * sinP * Math.sin(azimuth),
+        target.y + dist * Math.cos(polar),
+        target.z + dist * sinP * Math.cos(azimuth)
+      );
+    }
+
+    function detectSoftwareWebGL() {
+      try {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
+    }
+
+    function createTextSprite(text, color = '#0f172a', bgColor = 'rgba(255,255,255,0.92)', fontSize = 36, scale = 0.52) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = `600 ${fontSize}px "IBM Plex Mono", "Noto Sans TC", sans-serif`;
+      const padX = 18, padY = 10;
+      canvas.width = Math.ceil(ctx.measureText(text).width + padX * 2);
+      canvas.height = Math.ceil(fontSize + padY * 2);
+
+      const r = 10;
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.moveTo(r, 0); ctx.lineTo(canvas.width - r, 0);
+      ctx.quadraticCurveTo(canvas.width, 0, canvas.width, r);
+      ctx.lineTo(canvas.width, canvas.height - r);
+      ctx.quadraticCurveTo(canvas.width, canvas.height, canvas.width - r, canvas.height);
+      ctx.lineTo(r, canvas.height); ctx.quadraticCurveTo(0, canvas.height, 0, canvas.height - r);
+      ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)'; ctx.lineWidth = 2; ctx.stroke();
+
+      ctx.font = `600 ${fontSize}px "IBM Plex Mono", "Noto Sans TC", sans-serif`;
+      ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+      sprite.scale.set(scale * (canvas.width / canvas.height), scale, 1);
+      sprite.renderOrder = 20;
+      return sprite;
+    }
+
+    function createCompassTexture(maxAniso) {
+      const size = 1024, c = size / 2, rOuter = size * 0.485;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.beginPath(); ctx.arc(c, c, rOuter, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(100,116,139,0.22)'; ctx.lineWidth = 1.6;
+      for (const f of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.arc(c, c, rOuter * f, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(71,85,105,0.34)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(c - rOuter, c); ctx.lineTo(c + rOuter, c); ctx.moveTo(c, c - rOuter); ctx.lineTo(c, c + rOuter); ctx.stroke();
+      for (let deg = 0; deg < 360; deg += 5) {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        const isMajor = deg % 30 === 0, isMid = deg % 10 === 0;
+        const len = isMajor ? 22 : isMid ? 14 : 7;
+        ctx.strokeStyle = isMajor ? 'rgba(15,23,42,0.7)' : 'rgba(71,85,105,0.4)';
+        ctx.lineWidth = isMajor ? 2.6 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(c + Math.cos(rad) * rOuter, c + Math.sin(rad) * rOuter);
+        ctx.lineTo(c + Math.cos(rad) * (rOuter - len), c + Math.sin(rad) * (rOuter - len));
+        ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(c, c, rOuter, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(15,23,42,0.6)'; ctx.lineWidth = 3.2; ctx.stroke();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, maxAniso);
+      return tex;
+    }
+
+    function createTangentPlateTexture(maxAniso) {
+      const size = 1024, c = size / 2, rMax = size * 0.48, rUnit = rMax / SQRT2;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.beginPath(); ctx.arc(c, c, rMax, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(241,245,249,0.62)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(100,116,139,0.28)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(c - rMax, c); ctx.lineTo(c + rMax, c); ctx.moveTo(c, c - rMax); ctx.lineTo(c, c + rMax); ctx.stroke();
+      ctx.save(); ctx.setLineDash([12, 10]); ctx.beginPath(); ctx.arc(c, c, rUnit, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(180,83,9,0.55)'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.restore();
+      ctx.beginPath(); ctx.arc(c, c, rMax, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(180,83,9,0.65)'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.font = '600 26px "IBM Plex Mono", sans-serif'; ctx.fillStyle = 'rgba(146,64,14,0.85)'; ctx.textAlign = 'center';
+      ctx.fillText('√2 R', c + rMax * 0.72, c + rMax * 0.72);
+      ctx.fillText('R', c + rUnit * 0.73, c + rUnit * 0.73 - 6);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, maxAniso);
+      return tex;
+    }
+
+    function disposeGroup(group) {
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        group.remove(child);
+        child.traverse((node) => {
+          if (node.geometry) node.geometry.dispose();
+          if (node.material) {
+            const arr = Array.isArray(node.material) ? node.material : [node.material];
+            for (const m of arr) { if (m.map) m.map.dispose(); m.dispose(); }
+          }
+        });
+      }
+    }
+
+    function makeTube(pts, radius, mat, segs) {
+      return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), segs || Math.max(12, pts.length * 2), radius, 8, false), mat);
+    }
+
+    function makeDashed(pts, color, dashSize = 0.1, gapSize = 0.07, opacity = 0.9) {
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineDashedMaterial({ color, dashSize, gapSize, transparent: opacity < 1, opacity })
+      );
+      line.computeLineDistances();
+      return line;
+    }
+
+    function sampleEqualAreaSwingArc(unitPt, radius, segments = 28) {
+      const px = unitPt.x * radius, py = unitPt.y * radius, pz = unitPt.z * radius;
+      const dy = py + radius, horiz = Math.hypot(px, pz), chordLen = Math.hypot(horiz, dy);
+      if (chordLen < 1e-4 || horiz < 1e-4) return [new THREE.Vector3(px, py, pz), new THREE.Vector3(px, -radius, pz)];
+      const dirX = px / horiz, dirZ = pz / horiz, startAngle = Math.atan2(dy, horiz);
+      const pts = [];
+      for (let i = 0; i <= segments; i++) {
+        const a = startAngle * (1 - i / segments);
+        pts.push(new THREE.Vector3(dirX * chordLen * Math.cos(a), -radius + chordLen * Math.sin(a), dirZ * chordLen * Math.cos(a)));
+      }
+      return pts;
+    }
+
+    function createPlaneDiscGeometry(plane, radius) {
+      const { u, d } = planeBasisWorld(plane);
+      const segs = 64, pos = [0, 0, 0], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = (i / segs) * Math.PI, ct = Math.cos(t), st = Math.sin(t);
+        pos.push((u.x * ct + d.x * st) * radius, Math.min(0, (u.y * ct + d.y * st) * radius), (u.z * ct + d.z * st) * radius);
+      }
+      for (let i = 1; i <= segs; i++) idx.push(0, i, i + 1);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function createGeologicalPlaneSlab(plane, radius) {
+      const { u, d } = planeBasisWorld(plane);
+      const uVec = new THREE.Vector3(u.x, u.y, u.z).normalize();
+      const dVec = new THREE.Vector3(d.x, d.y, d.z).normalize();
+      const nVec = new THREE.Vector3().crossVectors(uVec, dVec).normalize();
+      const rotMat = new THREE.Matrix4().makeBasis(uVec, dVec, nVec);
+      const slabGroup = new THREE.Group();
+      slabGroup.quaternion.setFromRotationMatrix(rotMat);
+
+      const strikeWidth = radius * 2.28;
+      const dipLength = radius * 2.02;
+      const thickness = 0.055;
+
+      const slabGeo = new THREE.BoxGeometry(strikeWidth, dipLength, thickness);
+      const slabMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0d9488, roughness: 0.42, metalness: 0.06,
+        transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const slabMesh = new THREE.Mesh(slabGeo, slabMat);
+      slabMesh.renderOrder = 2; slabGroup.add(slabMesh);
+
+      slabGroup.add(new THREE.LineSegments(
+        new THREE.EdgesGeometry(slabGeo),
+        new THREE.LineBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.72 })
+      ));
+
+      const linePts = [], halfW = strikeWidth / 2, halfL = dipLength / 2, zFace = thickness / 2 + 0.004;
+      for (const f of [-0.66, -0.33, 0, 0.33, 0.66]) {
+        const y = f * halfL;
+        for (const s of [zFace, -zFace]) linePts.push(new THREE.Vector3(-halfW, y, s), new THREE.Vector3(halfW, y, s));
+      }
+      for (const f of [-0.66, -0.33, 0.33, 0.66]) {
+        const x = f * halfW;
+        for (const s of [zFace, -zFace]) linePts.push(new THREE.Vector3(x, -halfL, s), new THREE.Vector3(x, halfL, s));
+      }
+      const hatchGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+      slabGroup.add(new THREE.LineSegments(hatchGeo, new THREE.LineBasicMaterial({ color: 0x115e59, transparent: true, opacity: 0.28 })));
+
+      slabGroup.add(new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0.08, 0), radius * 0.82, 0x0f766e, 0.28, 0.16));
+      return { slabGroup, dragMesh: slabMesh };
+    }
+
+    const isSoftwareGl = detectSoftwareWebGL();
+    const renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, powerPreference: 'high-performance' });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0xf4f6f9, 1);
+    const initW = mount3D.clientWidth || 640, initH = mount3D.clientHeight || 520, initAspect = initW / initH;
+    renderer.setSize(initW, initH);
+    mount3D.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4f6f9);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose(); pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(40, initAspect, 0.1, 100);
+    let fixedDist = getIdealCamDistance(initAspect);
+    const currentTarget = new THREE.Vector3(0, getTargetY(state.projection), 0);
+    const desiredTarget = currentTarget.clone();
+    positionFromSpherical(currentTarget, fixedDist, FIXED_POLAR_ANGLE, DEFAULT_AZIMUTH, camera.position);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(currentTarget);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.07;
+    controls.enableZoom = false;
+    controls.enablePan = false;
+    controls.minDistance = fixedDist;
+    controls.maxDistance = fixedDist;
+    controls.minPolarAngle = FIXED_POLAR_ANGLE;
+    controls.maxPolarAngle = FIXED_POLAR_ANGLE;
+    controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xeef4ff, 0xe5e0d5, 1.15));
+    const keyLight = new THREE.DirectionalLight(0xfff7eb, 1.35);
+    keyLight.position.set(5, 8, 5); scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.7);
+    rimLight.position.set(-5, 3, -6); scene.add(rimLight);
+
+    // Static Apparatus
+    const apparatus = new THREE.Group();
+    scene.add(apparatus);
+
+    const hemiMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(RADIUS, 48, 28, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+      new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, roughness: 0.18, metalness: 0.02, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })
+    );
+    hemiMesh.renderOrder = 1; apparatus.add(hemiMesh);
+
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.24 });
+    for (const latDeg of [30, 60]) {
+      const rLat = RADIUS * Math.cos(latDeg * DEG2RAD), yLat = -RADIUS * Math.sin(latDeg * DEG2RAD), pts = [];
+      for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * rLat, yLat, Math.sin(a) * rLat)); }
+      apparatus.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), gridMat));
+    }
+    for (let az = 0; az < 180; az += 45) {
+      const pts = [], ar = az * DEG2RAD;
+      for (let i = 0; i <= 48; i++) { const t = (i / 48) * Math.PI, h = RADIUS * Math.cos(t); pts.push(new THREE.Vector3(h * Math.sin(ar), -RADIUS * Math.sin(t), -h * Math.cos(ar))); }
+      apparatus.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), gridMat));
+    }
+
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const compassTex = createCompassTexture(maxAniso);
+    const tangentPlateTex = createTangentPlateTexture(maxAniso);
+
+    const eqDiscGeo = new THREE.CircleGeometry(RADIUS * 1.03, 96);
+    eqDiscGeo.rotateX(-Math.PI / 2);
+    const eqDisc = new THREE.Mesh(eqDiscGeo, new THREE.MeshBasicMaterial({ map: compassTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    eqDisc.renderOrder = 2; apparatus.add(eqDisc);
+
+    const bezelGeo = new THREE.TorusGeometry(RADIUS, 0.022, 12, 96);
+    bezelGeo.rotateX(Math.PI / 2);
+    apparatus.add(new THREE.Mesh(bezelGeo, new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.55 })));
+
+    apparatus.add(new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 16), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 })));
+    apparatus.add(makeDashed([new THREE.Vector3(0, -RADIUS, 0), new THREE.Vector3(0, 0, 0)], 0x64748b, 0.08, 0.06, 0.45));
+
+    const off = RADIUS + 0.32;
+    const lN = createTextSprite('N', '#0f172a', 'rgba(255,255,255,0.92)', 40, 0.42); lN.position.set(0, 0.06, -off);
+    const lS = createTextSprite('S', '#334155', 'rgba(255,255,255,0.88)', 38, 0.38); lS.position.set(0, 0.06, off);
+    const lE = createTextSprite('E', '#334155', 'rgba(255,255,255,0.88)', 38, 0.38); lE.position.set(off, 0.06, 0);
+    const lW = createTextSprite('W', '#334155', 'rgba(255,255,255,0.88)', 38, 0.38); lW.position.set(-off, 0.06, 0);
+    apparatus.add(lN, lS, lE, lW);
+
+    const modeGuidesGroup = new THREE.Group();
+    const dynamicGroup = new THREE.Group();
+    scene.add(modeGuidesGroup, dynamicGroup);
+
+    let dragTargets = [];
+    let activeHandleMesh = null;
+    let isPointerDragging = false;
+    let camResetActive = false;
+    let renderBusy = false, renderDirty = false;
+
+    function requestRender() {
+      if (renderBusy) { renderDirty = true; return; }
+      renderBusy = true;
+      requestAnimationFrame(() => {
+        renderDirty = false;
+        let needsMore = false;
+        if (camResetActive) {
+          desiredTarget.set(0, getTargetY(state.projection), 0);
+          positionFromSpherical(desiredTarget, fixedDist, FIXED_POLAR_ANGLE, DEFAULT_AZIMUTH, tmpA);
+          const f = isSoftwareGl ? 1 : 0.18;
+          camera.position.lerp(tmpA, f);
+          controls.target.lerp(desiredTarget, f);
+          tmpB.subVectors(camera.position, controls.target).normalize().multiplyScalar(fixedDist).add(controls.target);
+          camera.position.copy(tmpB);
+          if (camera.position.distanceTo(tmpA) < 0.03 && controls.target.distanceTo(desiredTarget) < 0.01) {
+            camera.position.copy(tmpA);
+            controls.target.copy(desiredTarget);
+            camResetActive = false;
+          } else needsMore = true;
+        } else if (Math.abs(controls.target.y - desiredTarget.y) > 0.005) {
+          const dy = desiredTarget.y - controls.target.y;
+          const stepY = isSoftwareGl ? dy : dy * 0.2;
+          controls.target.y += stepY;
+          camera.position.y += stepY;
+          needsMore = Math.abs(desiredTarget.y - controls.target.y) > 0.005;
+        } else if (controls.target.y !== desiredTarget.y) {
+          const dy = desiredTarget.y - controls.target.y;
+          controls.target.y += dy;
+          camera.position.y += dy;
+        }
+        if (controls.update() && !isSoftwareGl) needsMore = true;
+        renderer.render(scene, camera);
+        renderBusy = false;
+        if (renderDirty || needsMore) requestRender();
+      });
+    }
+
+    controls.addEventListener('change', requestRender);
+    controls.addEventListener('start', () => { camResetActive = false; });
+
+    function rebuildModeGuides() {
+      disposeGroup(modeGuidesGroup);
+      if (state.projection === 'equal-angle') {
+        for (const az of [0, 90]) {
+          const pts = [], ar = az * DEG2RAD;
+          for (let i = 0; i <= 40; i++) { const t = (i / 40) * Math.PI, h = RADIUS * Math.cos(t); pts.push(new THREE.Vector3(h * Math.sin(ar), RADIUS * Math.sin(t), -h * Math.cos(ar))); }
+          modeGuidesGroup.add(makeDashed(pts, 0x94a3b8, 0.09, 0.09, 0.55));
+        }
+        modeGuidesGroup.add(makeDashed([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, RADIUS, 0)], 0xb45309, 0.09, 0.07, 0.65));
+        const zBead = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 20), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.25, metalness: 0.4 }));
+        zBead.position.set(0, RADIUS, 0); modeGuidesGroup.add(zBead);
+        const zLabel = createTextSprite('Z (視點)', '#92400e', 'rgba(255,251,235,0.96)', 30, 0.38);
+        zLabel.position.set(0, RADIUS + 0.34, 0); modeGuidesGroup.add(zLabel);
+      } else {
+        const plateGeo = new THREE.CircleGeometry(RADIUS * SQRT2 * 1.04, 96);
+        plateGeo.rotateX(-Math.PI / 2);
+        const plate = new THREE.Mesh(plateGeo, new THREE.MeshBasicMaterial({ map: tangentPlateTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        plate.position.y = -RADIUS; plate.renderOrder = 0; modeGuidesGroup.add(plate);
+        const sBead = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 20), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.25, metalness: 0.4 }));
+        sBead.position.set(0, -RADIUS, 0); modeGuidesGroup.add(sBead);
+        const sLabel = createTextSprite('S (圓心)', '#92400e', 'rgba(255,251,235,0.96)', 30, 0.38);
+        sLabel.position.set(0, -RADIUS - 0.32, 0); modeGuidesGroup.add(sLabel);
+      }
+      requestRender();
+    }
+
+    function rebuildDynamic3D() {
+      disposeGroup(dynamicGroup);
+      dragTargets = [];
+      activeHandleMesh = null;
+
+      const att = getCurrentAttitude();
+      const mode = state.projection;
+      const projRedColor = 0xdc2626;
+      const structTealColor = 0x0f766e;
+      const structHandleColor = 0x0d9488;
+      const amberColor = 0xd97706;
+      const roseColor = 0xf43f5e;
+      const projRedMat = new THREE.MeshStandardMaterial({ color: projRedColor, roughness: 0.28, metalness: 0.1 });
+      const structTealMat = new THREE.MeshStandardMaterial({ color: structTealColor, roughness: 0.32, metalness: 0.12 });
+      const structHandleMat = new THREE.MeshStandardMaterial({ color: structHandleColor, roughness: 0.22, metalness: 0.18, emissive: 0x134e4a, emissiveIntensity: 0.22 });
+      const amberDotMat = new THREE.MeshStandardMaterial({ color: amberColor, roughness: 0.3, metalness: 0.2 });
+
+      if (att.kind === 'line') {
+        const unitP = geoToWorld(att.trendAz, att.plungeDeg);
+        const info = projectPoint3D(unitP, RADIUS, mode);
+        const pSphere = new THREE.Vector3(info.spherePt.x, info.spherePt.y, info.spherePt.z);
+        const pEq = new THREE.Vector3(info.projectedOnEquator.x, 0.02, info.projectedOnEquator.z);
+
+        const upperEnd = pSphere.clone().multiplyScalar(-0.35);
+        dynamicGroup.add(makeTube([upperEnd, pSphere], 0.034, structTealMat, 8));
+
+        const handle = new THREE.Mesh(new THREE.SphereGeometry(0.118, 24, 24), structHandleMat);
+        handle.position.copy(pSphere); dynamicGroup.add(handle); activeHandleMesh = handle;
+
+        const proxy = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
+        proxy.position.copy(pSphere); dynamicGroup.add(proxy);
+        dragTargets.push(proxy, handle);
+
+        const eqDot = new THREE.Mesh(new THREE.SphereGeometry(0.095, 20, 20), projRedMat);
+        eqDot.position.copy(pEq); eqDot.renderOrder = 10; dynamicGroup.add(eqDot);
+        dynamicGroup.add(makeDashed([new THREE.Vector3(0, 0.02, 0), pEq], projRedColor, 0.08, 0.06, 0.72));
+
+        if (mode === 'equal-angle') {
+          dynamicGroup.add(makeDashed([new THREE.Vector3(0, RADIUS, 0), pSphere], amberColor, 0.09, 0.06, 0.95));
+          dynamicGroup.add(makeDashed([pSphere, pEq], amberColor, 0.09, 0.06, 0.85));
+        } else {
+          const sPt = new THREE.Vector3(0, -RADIUS, 0);
+          const pTangent = new THREE.Vector3(info.tangentPt.x, -RADIUS + 0.012, info.tangentPt.z);
+          dynamicGroup.add(makeDashed([sPt, pSphere], amberColor, 0.08, 0.06, 0.92));
+          dynamicGroup.add(makeTube(sampleEqualAreaSwingArc(unitP, RADIUS, 28), 0.018, new THREE.MeshStandardMaterial({ color: amberColor, roughness: 0.35, metalness: 0.1 }), 28));
+          const tanDot = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 16), amberDotMat);
+          tanDot.position.copy(pTangent); dynamicGroup.add(tanDot);
+          dynamicGroup.add(makeDashed([pTangent, pEq], roseColor, 0.08, 0.07, 0.78));
+          dynamicGroup.add(makeDashed([new THREE.Vector3(0, -RADIUS + 0.012, 0), pTangent], amberColor, 0.07, 0.07, 0.55));
+        }
+      } else {
+        const arcUnitPts = samplePlaneArcWorld(att, 72);
+        const { u, d } = planeBasisWorld(att);
+
+        const { slabGroup, dragMesh } = createGeologicalPlaneSlab(att, RADIUS);
+        dynamicGroup.add(slabGroup); dragTargets.push(dragMesh);
+
+        const cutMesh = new THREE.Mesh(
+          createPlaneDiscGeometry(att, RADIUS),
+          new THREE.MeshPhysicalMaterial({ color: 0x0f766e, roughness: 0.38, metalness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })
+        );
+        cutMesh.renderOrder = 3; dynamicGroup.add(cutMesh); dragTargets.push(cutMesh);
+
+        const sA = new THREE.Vector3(u.x * RADIUS, 0.016, u.z * RADIUS);
+        const sB = new THREE.Vector3(-u.x * RADIUS, 0.016, -u.z * RADIUS);
+        dynamicGroup.add(makeTube([sA, sB], 0.022, structTealMat, 8));
+
+        const sphereArcPts = arcUnitPts.map((p) => new THREE.Vector3(p.x * RADIUS, p.y * RADIUS, p.z * RADIUS));
+        dynamicGroup.add(makeTube(sphereArcPts, 0.032, structTealMat, 64));
+
+        for (const endPt of [sA, sB]) {
+          const endDot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 14), structTealMat);
+          endDot.position.copy(endPt); dynamicGroup.add(endDot);
+        }
+
+        const maxDipPt = new THREE.Vector3(d.x * RADIUS, d.y * RADIUS, d.z * RADIUS);
+        const handle = new THREE.Mesh(new THREE.SphereGeometry(0.118, 24, 24), structHandleMat);
+        handle.position.copy(maxDipPt); dynamicGroup.add(handle); activeHandleMesh = handle;
+
+        const proxy = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
+        proxy.position.copy(maxDipPt); dynamicGroup.add(proxy);
+        dragTargets.push(proxy, handle);
+
+        const eqArcPts = arcUnitPts.map((unitP) => {
+          const p2 = projectPoint2D(unitP, mode);
+          return new THREE.Vector3(p2.x * RADIUS, 0.022, -p2.y * RADIUS);
+        });
+        const eqArcMesh = makeTube(eqArcPts, 0.036, projRedMat, 64);
+        eqArcMesh.renderOrder = 10; dynamicGroup.add(eqArcMesh);
+
+        if (mode === 'equal-angle') {
+          const zPt = new THREE.Vector3(0, RADIUS, 0);
+          for (const idx of [12, 24, 36, 48, 60]) {
+            dynamicGroup.add(makeDashed([zPt, sphereArcPts[idx]], amberColor, 0.09, 0.07, 0.75));
+            dynamicGroup.add(makeDashed([sphereArcPts[idx], eqArcPts[idx]], amberColor, 0.08, 0.07, 0.68));
+          }
+          const fanPos = [0, RADIUS, 0], fanIdx = [];
+          for (let i = 0; i <= 36; i++) { const pE = eqArcPts[i * 2]; fanPos.push(pE.x, pE.y, pE.z); }
+          for (let i = 1; i <= 36; i++) fanIdx.push(0, i, i + 1);
+          const fanGeo = new THREE.BufferGeometry();
+          fanGeo.setAttribute('position', new THREE.Float32BufferAttribute(fanPos, 3));
+          fanGeo.setIndex(fanIdx); fanGeo.computeVertexNormals();
+          const fanMesh = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide }));
+          fanMesh.renderOrder = 1; dynamicGroup.add(fanMesh);
+        } else {
+          const sPt = new THREE.Vector3(0, -RADIUS, 0);
+          const tanArcPts = arcUnitPts.map((unitP) => {
+            const p2 = projectPoint2D(unitP, 'equal-area');
+            return new THREE.Vector3(p2.x * RADIUS * SQRT2, -RADIUS + 0.015, -p2.y * RADIUS * SQRT2);
+          });
+          dynamicGroup.add(makeDashed(tanArcPts, amberColor, 0.1, 0.06, 0.85));
+          for (const idx of [18, 36, 54]) {
+            dynamicGroup.add(makeDashed([sPt, sphereArcPts[idx]], amberColor, 0.08, 0.06, 0.72));
+            dynamicGroup.add(makeTube(sampleEqualAreaSwingArc(arcUnitPts[idx], RADIUS, 22), 0.015, new THREE.MeshStandardMaterial({ color: amberColor, roughness: 0.35, metalness: 0.1 }), 22));
+            const tDot = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 14), amberDotMat);
+            tDot.position.copy(tanArcPts[idx]); dynamicGroup.add(tDot);
+            dynamicGroup.add(makeDashed([tanArcPts[idx], eqArcPts[idx]], roseColor, 0.08, 0.07, 0.65));
+          }
+        }
+      }
+      requestRender();
+    }
+
+    // Raycasting Drag (camera-facing plane through center -> always front half, zero jumps)
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const toCam = new THREE.Vector3();
+    const toCamHoriz = new THREE.Vector3();
+    const dragPlane = new THREE.Plane();
+    const tmpA = new THREE.Vector3();
+    const tmpB = new THREE.Vector3();
+
+    function updateNdc(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function intersectFrontHemisphereFromCenter(e) {
+      updateNdc(e);
+      raycaster.setFromCamera(ndc, camera);
+      toCam.subVectors(camera.position, controls.target).normalize();
+      dragPlane.setFromNormalAndCoplanarPoint(toCam, tmpA.set(0, 0, 0));
+      const hit = raycaster.ray.intersectPlane(dragPlane, tmpB);
+      if (!hit) return null;
+
+      toCamHoriz.set(toCam.x, 0, toCam.z);
+      if (toCamHoriz.lengthSq() > 1e-6) toCamHoriz.normalize();
+      else toCamHoriz.set(0, 0, 1);
+
+      if (hit.y >= 0) {
+        let hx = hit.x, hz = hit.z;
+        const backDot = hx * toCamHoriz.x + hz * toCamHoriz.z;
+        if (backDot < 0) { hx -= backDot * toCamHoriz.x; hz -= backDot * toCamHoriz.z; }
+        const hLen = Math.hypot(hx, hz);
+        if (hLen < 1e-4) return { x: toCamHoriz.x, y: 0, z: toCamHoriz.z };
+        return { x: hx / hLen, y: 0, z: hz / hLen };
+      }
+
+      const len = hit.length();
+      if (len < 1e-4) return { x: toCamHoriz.x, y: 0, z: toCamHoriz.z };
+      let nx = hit.x / len, ny = hit.y / len, nz = hit.z / len;
+      const dot = nx * toCamHoriz.x + nz * toCamHoriz.z;
+      if (dot < 0) {
+        nx -= dot * toCamHoriz.x; nz -= dot * toCamHoriz.z;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+      }
+      return { x: nx, y: Math.min(0, ny), z: nz };
+    }
+
+    function applyDragPoint(unitPt) {
+      const geo = worldToGeo(unitPt);
+      if (state.structureType === 'line') {
+        state.trendAz = normalize360(Math.round(geo.trendAz));
+        state.trendQuad = azimuthToQuadrant(state.trendAz);
+        state.plungeDeg = Math.round(clamp(geo.plungeDeg, 0, 90));
+      } else {
+        const dip = Math.round(clamp(geo.plungeDeg, 0, 90));
+        state.dipDeg = dip;
+        const strikeAz = normalize360(Math.round((geo.trendAz + 270) % 360));
+        state.strikeAz = strikeAz;
+        state.strikeQuad = azimuthToQuadrant(strikeAz);
+        state.dipDirOption = nearestDipDirOption(strikeAz, geo.trendAz);
+      }
+      syncUI();
+      render2D();
+      rebuildDynamic3D();
+    }
+
+    let hoverThrottle = 0;
+    const dom = renderer.domElement;
+    dom.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      updateNdc(e); raycaster.setFromCamera(ndc, camera);
+      if (raycaster.intersectObjects(dragTargets, false).length > 0) {
+        e.stopPropagation();
+        isPointerDragging = true;
+        controls.enabled = false;
+        mount3D.classList.add('cursor-grabbing');
+        mount3D.classList.remove('cursor-grab', 'cursor-default');
+        dom.setPointerCapture(e.pointerId);
+        const pt = intersectFrontHemisphereFromCenter(e);
+        if (pt) applyDragPoint(pt);
+      }
+    });
+    dom.addEventListener('pointermove', (e) => {
+      if (isPointerDragging) {
+        const pt = intersectFrontHemisphereFromCenter(e);
+        if (pt) applyDragPoint(pt);
+        return;
+      }
+      const now = performance.now();
+      if (now - hoverThrottle < 40) return;
+      hoverThrottle = now;
+      updateNdc(e); raycaster.setFromCamera(ndc, camera);
+      const over = raycaster.intersectObjects(dragTargets, false).length > 0;
+      mount3D.classList.toggle('cursor-grab', over);
+      mount3D.classList.toggle('cursor-default', !over);
+      if (activeHandleMesh) {
+        activeHandleMesh.scale.setScalar(over ? 1.22 : 1.0);
+        requestRender();
+      }
+    });
+    function endDrag(e) {
+      if (!isPointerDragging) return;
+      isPointerDragging = false;
+      controls.enabled = true;
+      mount3D.classList.remove('cursor-grabbing');
+      mount3D.classList.add('cursor-default');
+      try { dom.releasePointerCapture(e.pointerId); } catch {}
+    }
+    dom.addEventListener('pointerup', endDrag);
+    dom.addEventListener('pointercancel', endDrag);
+
+    new ResizeObserver((entries) => {
+      const e = entries[0];
+      if (!e) return;
+      const w = Math.max(100, e.contentRect.width);
+      const h = Math.max(100, e.contentRect.height);
+      const aspect = w / h;
+      camera.aspect = aspect; camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      fixedDist = getIdealCamDistance(aspect);
+      controls.minDistance = fixedDist;
+      controls.maxDistance = fixedDist;
+      tmpB.subVectors(camera.position, controls.target).normalize().multiplyScalar(fixedDist).add(controls.target);
+      camera.position.copy(tmpB);
+      requestRender();
+    }).observe(mount3D);
+
+    // ==================== UI Wiring ====================
+    const btnProjAngle = document.getElementById('btn-proj-angle');
+    const btnProjArea = document.getElementById('btn-proj-area');
+    const btnStructPlane = document.getElementById('btn-struct-plane');
+    const btnStructLine = document.getElementById('btn-struct-line');
+    const btnFmtQuad = document.getElementById('btn-fmt-quad');
+    const btnFmtAz = document.getElementById('btn-fmt-az');
+    const btnCommit = document.getElementById('btn-commit');
+    const btnClear = document.getElementById('btn-clear');
+    const btnResetCam = document.getElementById('btn-reset-cam');
+    const inputsContainer = document.getElementById('inputs-container');
+    const recordsBar = document.getElementById('records-bar');
+    const recordsList = document.getElementById('records-list');
+    const recordsCountLabel = document.getElementById('records-count-label');
+
+    const ACTIVE_TAB = 'bg-white text-slate-900 shadow-sm';
+    const INACTIVE_TAB = 'text-slate-600 hover:text-slate-900';
+
+    function setTabState(el, active) {
+      for (const c of ACTIVE_TAB.split(' ')) el.classList.toggle(c, active);
+      for (const c of INACTIVE_TAB.split(' ')) el.classList.toggle(c, !active);
+    }
+
+    function applyStrikeAz(newAz, nextQuad) {
+      const s = normalize360(newAz);
+      state.strikeAz = s;
+      state.strikeQuad = nextQuad || azimuthToQuadrant(s);
+      state.dipDirOption = makePlaneAttitude(s, state.dipDeg, state.dipDirOption).dipDirOption;
+    }
+
+    function applyTrendAz(newAz, nextQuad) {
+      const t = normalize360(newAz);
+      state.trendAz = t;
+      state.trendQuad = nextQuad || azimuthToQuadrant(t);
+    }
+
+    let lastInputSignature = '';
+
+    function renderInputsIfNeeded() {
+      const sig = `${state.structureType}|${state.angleFormat}|${getAllowedDipDirs(state.strikeAz).join(',')}`;
+      if (sig === lastInputSignature) {
+        updateInputValues();
+        return;
+      }
+      lastInputSignature = sig;
+      inputsContainer.innerHTML = '';
+
+      const inputCls = 'h-9 w-full pl-2.5 pr-6 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600';
+      const selectCls = 'h-9 px-2 text-sm font-mono font-medium bg-slate-50 border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 cursor-pointer';
+
+      function makeAngleGroup(labelText, isPlane) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col gap-1.5';
+        const lbl = document.createElement('label');
+        lbl.className = 'text-[11px] font-medium text-slate-500';
+        lbl.textContent = labelText;
+        wrap.appendChild(lbl);
+
+        if (state.angleFormat === 'quadrant') {
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-[64px_1fr_64px] gap-1.5';
+
+          const selNS = document.createElement('select');
+          selNS.id = isPlane ? 'in-strike-ns' : 'in-trend-ns';
+          selNS.className = selectCls;
+          selNS.innerHTML = '<option value="N">N</option><option value="S">S</option>';
+          selNS.addEventListener('change', () => {
+            if (isPlane) {
+              const q = { ...state.strikeQuad, ns: selNS.value };
+              applyStrikeAz(quadrantToAzimuth(q), q);
+            } else {
+              const q = { ...state.trendQuad, ns: selNS.value };
+              applyTrendAz(quadrantToAzimuth(q), q);
+            }
+            refreshAll();
+          });
+
+          const numWrap = document.createElement('div');
+          numWrap.className = 'relative flex items-center';
+          const numIn = document.createElement('input');
+          numIn.id = isPlane ? 'in-strike-qdeg' : 'in-trend-qdeg';
+          numIn.type = 'number'; numIn.min = '0'; numIn.max = '90'; numIn.step = '1';
+          numIn.className = inputCls;
+          numIn.addEventListener('input', () => {
+            const v = safeParseNumber(numIn.value);
+            if (v === null) return;
+            const d = clamp(v, 0, 90);
+            if (isPlane) {
+              const q = { ...state.strikeQuad, deg: d };
+              applyStrikeAz(quadrantToAzimuth(q), q);
+            } else {
+              const q = { ...state.trendQuad, deg: d };
+              applyTrendAz(quadrantToAzimuth(q), q);
+            }
+            refreshVisualsOnly();
+          });
+          const degSpan = document.createElement('span');
+          degSpan.className = 'pointer-events-none absolute right-2 text-xs text-slate-400';
+          degSpan.textContent = '°';
+          numWrap.append(numIn, degSpan);
+
+          const selEW = document.createElement('select');
+          selEW.id = isPlane ? 'in-strike-ew' : 'in-trend-ew';
+          selEW.className = selectCls;
+          selEW.innerHTML = '<option value="E">E</option><option value="W">W</option>';
+          selEW.addEventListener('change', () => {
+            if (isPlane) {
+              const q = { ...state.strikeQuad, ew: selEW.value };
+              applyStrikeAz(quadrantToAzimuth(q), q);
+            } else {
+              const q = { ...state.trendQuad, ew: selEW.value };
+              applyTrendAz(quadrantToAzimuth(q), q);
+            }
+            refreshAll();
+          });
+
+          row.append(selNS, numWrap, selEW);
+          wrap.appendChild(row);
+        } else {
+          const numWrap = document.createElement('div');
+          numWrap.className = 'relative flex items-center';
+          const numIn = document.createElement('input');
+          numIn.id = isPlane ? 'in-strike-az' : 'in-trend-az';
+          numIn.type = 'number'; numIn.min = '0'; numIn.max = '360'; numIn.step = '1';
+          numIn.className = 'h-9 w-full pl-3 pr-7 text-sm font-mono bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600';
+          numIn.addEventListener('input', () => {
+            const v = safeParseNumber(numIn.value);
+            if (v === null) return;
+            if (isPlane) applyStrikeAz(v);
+            else applyTrendAz(v);
+            refreshVisualsOnly();
+            const dipSel = document.getElementById('in-dip-dir');
+            if (dipSel && isPlane) {
+              const allowed = getAllowedDipDirs(state.strikeAz);
+              if (allowed.join(',') !== Array.from(dipSel.options).map((o) => o.value).join(',')) {
+                renderInputsIfNeeded();
+              } else {
+                dipSel.value = state.dipDirOption;
+              }
+            }
+          });
+          const degSpan = document.createElement('span');
+          degSpan.className = 'pointer-events-none absolute right-2.5 text-xs text-slate-400';
+          degSpan.textContent = '°';
+          numWrap.append(numIn, degSpan);
+          wrap.appendChild(numWrap);
+        }
+        return wrap;
+      }
+
+      function makePitchGroup(labelText, id, isDip) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col gap-1.5';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = id;
+        lbl.className = 'text-[11px] font-medium text-slate-500';
+        lbl.textContent = labelText;
+        const numWrap = document.createElement('div');
+        numWrap.className = 'relative flex items-center';
+        const numIn = document.createElement('input');
+        numIn.id = id; numIn.type = 'number'; numIn.min = '0'; numIn.max = '90'; numIn.step = '1';
+        numIn.className = inputCls;
+        numIn.addEventListener('input', () => {
+          const v = safeParseNumber(numIn.value);
+          if (v === null) return;
+          if (isDip) state.dipDeg = clamp(v, 0, 90);
+          else state.plungeDeg = clamp(v, 0, 90);
+          refreshVisualsOnly();
+        });
+        const degSpan = document.createElement('span');
+        degSpan.className = 'pointer-events-none absolute right-2 text-xs text-slate-400';
+        degSpan.textContent = '°';
+        numWrap.append(numIn, degSpan);
+        wrap.append(lbl, numWrap);
+        return wrap;
+      }
+
+      if (state.structureType === 'plane') {
+        inputsContainer.appendChild(makeAngleGroup('走向（Strike）', true));
+        const pair = document.createElement('div');
+        pair.className = 'grid grid-cols-[100px_1fr] gap-2.5';
+        pair.appendChild(makePitchGroup('傾角（Dip）', 'in-dip-deg', true));
+
+        const dirWrap = document.createElement('div');
+        dirWrap.className = 'flex flex-col gap-1.5';
+        const dirLbl = document.createElement('label');
+        dirLbl.htmlFor = 'in-dip-dir';
+        dirLbl.className = 'text-[11px] font-medium text-slate-500';
+        dirLbl.textContent = '傾斜方向';
+        const dirSel = document.createElement('select');
+        dirSel.id = 'in-dip-dir';
+        dirSel.className = 'h-9 w-full px-2.5 text-sm bg-slate-50 border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 cursor-pointer';
+        for (const opt of getAllowedDipDirs(state.strikeAz)) {
+          const o = document.createElement('option');
+          o.value = opt; o.textContent = DIP_DIR_LABELS[opt];
+          dirSel.appendChild(o);
+        }
+        dirSel.addEventListener('change', () => {
+          state.dipDirOption = dirSel.value;
+          refreshVisualsOnly();
+        });
+        dirWrap.append(dirLbl, dirSel);
+        pair.appendChild(dirWrap);
+        inputsContainer.appendChild(pair);
+      } else {
+        inputsContainer.appendChild(makeAngleGroup('傾向（Trend）', false));
+        inputsContainer.appendChild(makePitchGroup('傾伏角（Plunge）', 'in-plunge-deg', false));
+      }
+
+      updateInputValues();
+    }
+
+    function updateInputValues() {
+      const active = document.activeElement;
+      const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && el !== active) el.value = String(val);
+      };
+      if (state.structureType === 'plane') {
+        if (state.angleFormat === 'quadrant') {
+          setVal('in-strike-ns', state.strikeQuad.ns);
+          setVal('in-strike-qdeg', state.strikeQuad.deg);
+          setVal('in-strike-ew', state.strikeQuad.ew);
+        } else {
+          setVal('in-strike-az', Math.round(normalize360(state.strikeAz)));
+        }
+        setVal('in-dip-deg', state.dipDeg);
+        const allowed = getAllowedDipDirs(state.strikeAz);
+        setVal('in-dip-dir', allowed.includes(state.dipDirOption) ? state.dipDirOption : allowed[0]);
+      } else {
+        if (state.angleFormat === 'quadrant') {
+          setVal('in-trend-ns', state.trendQuad.ns);
+          setVal('in-trend-qdeg', state.trendQuad.deg);
+          setVal('in-trend-ew', state.trendQuad.ew);
+        } else {
+          setVal('in-trend-az', Math.round(normalize360(state.trendAz)));
+        }
+        setVal('in-plunge-deg', state.plungeDeg);
+      }
+    }
+
+    function renderRecordsBar() {
+      btnClear.disabled = state.records.length === 0;
+      const emptyEl = document.getElementById('records-empty');
+      recordsCountLabel.textContent = `${state.records.length} 筆`;
+      emptyEl.classList.toggle('hidden', state.records.length > 0);
+      recordsList.classList.toggle('hidden', state.records.length === 0);
+      recordsList.innerHTML = '';
+      for (const rec of state.records) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 text-xs text-blue-900 bg-white border border-blue-200/80 rounded-md px-3 py-2';
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-2 min-w-0';
+        const idxSpan = document.createElement('span');
+        idxSpan.className = 'text-[11px] text-blue-600/80 font-mono shrink-0';
+        idxSpan.textContent = `#${rec.index}`;
+        const kSpan = document.createElement('span');
+        kSpan.className = 'text-[11px] text-slate-500 shrink-0';
+        kSpan.textContent = rec.attitude.kind === 'plane' ? '面' : '線';
+        const vSpan = document.createElement('span');
+        vSpan.className = 'font-mono font-medium tabular-nums truncate';
+        vSpan.textContent = formatAttitude(rec.attitude, state.angleFormat);
+        left.append(idxSpan, kSpan, vSpan);
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'text-slate-400 hover:text-red-600 transition-colors shrink-0 cursor-pointer';
+        delBtn.setAttribute('aria-label', `刪除第 ${rec.index} 筆投影資料`);
+        delBtn.innerHTML = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+        delBtn.addEventListener('click', () => {
+          state.records = state.records.filter((r) => r.id !== rec.id);
+          renderRecordsBar();
+          render2D();
+          syncHeaders();
+        });
+        row.append(left, delBtn);
+        recordsList.appendChild(row);
+      }
+    }
+
+    function syncHeaders() {
+      const att = getCurrentAttitude();
+      const isAngle = state.projection === 'equal-angle';
+      setTabState(btnProjAngle, isAngle);
+      setTabState(btnProjArea, !isAngle);
+      setTabState(btnStructPlane, state.structureType === 'plane');
+      setTabState(btnStructLine, state.structureType === 'line');
+      setTabState(btnFmtQuad, state.angleFormat === 'quadrant');
+      setTabState(btnFmtAz, state.angleFormat === 'azimuth');
+
+      document.getElementById('legend-ray-label').textContent = isAngle ? '投影射線' : '擺盪圓弧';
+      document.getElementById('subtitle-3d').textContent = isAngle
+        ? '自天頂 Z 發出直線射線 → 交於赤道面紅線'
+        : '以天底 S 為圓心擺盪圓弧 → 等比縮放至赤道面紅線';
+      document.getElementById('hint-3d').textContent = `拖曳青綠點${state.structureType === 'plane' ? '或平面' : ''}調整位態 · 拖曳空白處水平旋轉視角`;
+      document.getElementById('subtitle-2d').textContent = `${isAngle ? '等角度投影（Wulff 網）' : '等面積投影（Schmidt 網）'} · 已記錄 ${state.records.length} 筆`;
+      document.getElementById('badge-kind').textContent = att.kind === 'plane' ? '面' : '線';
+      document.getElementById('badge-value').textContent = formatAttitude(att, state.angleFormat);
+    }
+
+    function refreshVisualsOnly() {
+      syncHeaders();
+      render2D();
+      rebuildDynamic3D();
+    }
+
+    function syncUI() {
+      syncHeaders();
+      renderInputsIfNeeded();
+      renderRecordsBar();
+    }
+
+    function refreshAll() {
+      syncUI();
+      render2D();
+      rebuildDynamic3D();
+    }
+
+    btnProjAngle.addEventListener('click', () => {
+      state.projection = 'equal-angle';
+      desiredTarget.set(0, getTargetY('equal-angle'), 0);
+      rebuildModeGuides(); refreshAll();
+    });
+    btnProjArea.addEventListener('click', () => {
+      state.projection = 'equal-area';
+      desiredTarget.set(0, getTargetY('equal-area'), 0);
+      rebuildModeGuides(); refreshAll();
+    });
+    btnStructPlane.addEventListener('click', () => {
+      state.structureType = 'plane';
+      refreshAll();
+    });
+    btnStructLine.addEventListener('click', () => {
+      state.structureType = 'line';
+      refreshAll();
+    });
+    btnFmtQuad.addEventListener('click', () => {
+      if (state.angleFormat === 'quadrant') return;
+      state.strikeQuad = azimuthToQuadrant(state.strikeAz);
+      state.trendQuad = azimuthToQuadrant(state.trendAz);
+      state.angleFormat = 'quadrant';
+      refreshAll();
+    });
+    btnFmtAz.addEventListener('click', () => {
+      if (state.angleFormat === 'azimuth') return;
+      state.angleFormat = 'azimuth';
+      refreshAll();
+    });
+    btnCommit.addEventListener('click', () => {
+      const att = getCurrentAttitude();
+      state.records.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        index: state.nextIndex++,
+        attitude: { ...att },
+      });
+      renderRecordsBar();
+      syncHeaders();
+      render2D();
+    });
+    btnClear.addEventListener('click', () => {
+      state.records = [];
+      renderRecordsBar();
+      syncHeaders();
+      render2D();
+    });
+    btnResetCam.addEventListener('click', () => {
+      camResetActive = true;
+      requestRender();
+    });
+
+    // Initial Boot
+    rebuildModeGuides();
+    refreshAll();
+  </script>
+</body>
+</html>
