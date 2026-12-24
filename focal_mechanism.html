@@ -842,8 +842,8 @@
             <div class="seg-row" role="group" aria-label="斷層類型預設">
               <button type="button" class="seg-btn active" data-preset="left">左移</button>
               <button type="button" class="seg-btn" data-preset="right">右移</button>
-              <button type="button" class="seg-btn" data-preset="reverse">逆斷</button>
-              <button type="button" class="seg-btn" data-preset="normal">正斷</button>
+              <button type="button" class="seg-btn" data-preset="reverse">逆</button>
+              <button type="button" class="seg-btn" data-preset="normal">正</button>
               <button type="button" class="seg-btn" data-preset="oblique">斜移</button>
             </div>
 
@@ -1031,10 +1031,10 @@
         if (absR >= 158) return '右移斷層';
         if (r >= 68 && r <= 112) return '逆斷層';
         if (r <= -68 && r >= -112) return '正斷層';
-        if (r > 22 && r < 68) return '左移逆斜移';
-        if (r > 112 && r < 158) return '右移逆斜移';
-        if (r < -22 && r > -68) return '左移正斜移';
-        return '右移正斜移';
+        if (r > 22 && r < 68) return '左移逆斷層';
+        if (r > 112 && r < 158) return '右移逆斷層';
+        if (r < -22 && r > -68) return '左移正斷層';
+        return '右移正斷層';
       }
 
       function computeRadiation(rHat) {
